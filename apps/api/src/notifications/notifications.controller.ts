@@ -66,7 +66,7 @@ export class NotificationsController {
     @Req() request: PlatformRequest,
   ) {
     if (!isNotificationCategory(category)) {
-      throw new BadRequestException({ message: 'Kategoriya noto‘g‘ri.' });
+      throw new BadRequestException({ message: "Kategoriya noto'g'ri." });
     }
 
     const parsed = updateNotificationPreferenceSchema.safeParse(body);
