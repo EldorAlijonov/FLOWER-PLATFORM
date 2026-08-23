@@ -14,7 +14,15 @@ import { ShopStatusBadge } from '../../components/service/ShopStatusBadge';
 import { apiClient } from '../../lib/api-client';
 
 type FieldErrors = Partial<Record<keyof UpdatePlatformShopBody, string>>;
-type ConfirmAction = 'block' | 'unblock' | 'reset' | 'archive' | 'unarchive' | 'delete' | null;
+type ConfirmAction =
+  | 'block'
+  | 'unblock'
+  | 'reset'
+  | 'revokeSessions'
+  | 'archive'
+  | 'unarchive'
+  | 'delete'
+  | null;
 type Notice = { tone: 'success' | 'danger'; message: string } | null;
 
 export function ServiceShopDetailPage() {
@@ -112,6 +120,15 @@ export function ServiceShopDetailPage() {
     },
     onError: () => setNotice({ tone: 'danger', message: "Owner parolini reset qilib bo'lmadi." }),
   });
+  const revokeSessionsMutation = useMutation({
+    mutationFn: () => apiClient.platformShops.revokeSessions(id as string),
+    onSuccess: async (data) => {
+      setNotice({ tone: 'success', message: `${data.revoked} ta sessiya bekor qilindi.` });
+      setConfirmAction(null);
+      await invalidate();
+    },
+    onError: () => setNotice({ tone: 'danger', message: "Sessiyalarni bekor qilib bo'lmadi." }),
+  });
   const archiveMutation = useMutation({
     mutationFn: () => apiClient.platformShops.archive(id as string),
     onSuccess: async () => {
@@ -175,6 +192,7 @@ export function ServiceShopDetailPage() {
     if (confirmAction === 'block') blockMutation.mutate();
     if (confirmAction === 'unblock') unblockMutation.mutate();
     if (confirmAction === 'reset') resetMutation.mutate();
+    if (confirmAction === 'revokeSessions') revokeSessionsMutation.mutate();
     if (confirmAction === 'archive') archiveMutation.mutate();
     if (confirmAction === 'unarchive') unarchiveMutation.mutate();
     if (confirmAction === 'delete') deleteMutation.mutate();
@@ -184,6 +202,7 @@ export function ServiceShopDetailPage() {
     blockMutation.isPending ||
     unblockMutation.isPending ||
     resetMutation.isPending ||
+    revokeSessionsMutation.isPending ||
     archiveMutation.isPending ||
     unarchiveMutation.isPending ||
     deleteMutation.isPending;
@@ -209,12 +228,6 @@ export function ServiceShopDetailPage() {
 
       <section className="grid gap-4 md:grid-cols-2">
         <InfoCard label="Owner login" value={shop.owner?.login ?? '-'} />
-        {shop.owner?.temporaryPassword ? (
-          <TemporaryPasswordCard
-            login={shop.owner.login}
-            temporaryPassword={shop.owner.temporaryPassword}
-          />
-        ) : null}
         <InfoCard
           label="Oxirgi owner login"
           value={
@@ -232,6 +245,7 @@ export function ServiceShopDetailPage() {
           value={new Date(shop.updatedAt).toLocaleString('uz-UZ')}
         />
         <InfoCard label="Obuna holati" value={shop.subscriptionStatus} />
+        <InfoCard label="Faol sessiyalar" value={String(shop.activeSessionCount)} />
         <InfoCard
           label="Obuna tugash sanasi"
           value={shop.subscriptionEndAt ? new Date(shop.subscriptionEndAt).toLocaleDateString('uz-UZ') : '-'}
@@ -382,6 +396,13 @@ export function ServiceShopDetailPage() {
                 Owner parolini reset qilish
               </button>
               <button
+                className="h-10 rounded-md border border-petal-200 px-4 text-sm font-semibold text-petal-700 hover:bg-petal-50"
+                onClick={() => setConfirmAction('revokeSessions')}
+                type="button"
+              >
+                Sessiyalarni bekor qilish
+              </button>
+              <button
                 className="inline-flex h-10 items-center gap-2 rounded-md bg-petal-600 px-4 text-sm font-semibold text-white hover:bg-petal-700"
                 onClick={() => setConfirmAction('archive')}
                 type="button"
@@ -425,6 +446,24 @@ export function ServiceShopDetailPage() {
           ))}
           {shop.recentAudit.length === 0 ? (
             <p className="py-3 text-sm text-ink-500">Audit yozuvlari hozircha yo'q.</p>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="rounded-md border border-ink-200 bg-[#dfe8df] p-4 shadow-sm">
+        <h3 className="font-semibold text-ink-950">Oxirgi notificationlar</h3>
+        <div className="mt-4 divide-y divide-ink-200">
+          {shop.recentNotifications.map((notification) => (
+            <div className="py-3 text-sm" key={notification.id}>
+              <p className="font-semibold text-ink-950">{notification.title}</p>
+              <p className="mt-1 text-ink-600">{notification.message}</p>
+              <p className="mt-1 text-xs text-ink-500">
+                {new Date(notification.createdAt).toLocaleString('uz-UZ')}
+              </p>
+            </div>
+          ))}
+          {shop.recentNotifications.length === 0 ? (
+            <p className="py-3 text-sm text-ink-500">Notificationlar hozircha yo'q.</p>
           ) : null}
         </div>
       </section>
@@ -488,35 +527,6 @@ function InfoCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-function TemporaryPasswordCard({
-  login,
-  temporaryPassword,
-}: {
-  login: string;
-  temporaryPassword: string;
-}) {
-  return (
-    <article className="rounded-md border border-sun-100 bg-sun-50 p-4 shadow-sm">
-      <p className="text-sm font-semibold text-sun-700">Ishlatilmagan bir martalik parol</p>
-      <p className="mt-2 text-sm text-ink-600">
-        Owner hali parolni almashtirmagan. Parol ishlatilgach bu joydan avtomatik yo'qoladi.
-      </p>
-      <div className="mt-3 rounded-md bg-white/70 p-3 text-sm">
-        <p className="text-ink-500">Login</p>
-        <p className="font-semibold text-ink-950">{login}</p>
-        <p className="mt-2 text-ink-500">Birmartalik parol</p>
-        <p className="font-semibold tracking-wide text-ink-950">{temporaryPassword}</p>
-      </div>
-      <div className="mt-3">
-        <CopyButton
-          successMessage="Login va bir martalik parol nusxalandi."
-          text={formatTemporaryPasswordCopy(login, temporaryPassword)}
-        />
-      </div>
-    </article>
-  );
-}
-
 function Field({
   label,
   value,
@@ -576,6 +586,7 @@ function getConfirmTitle(action: ConfirmAction) {
   if (action === 'block') return "Do'konni bloklash";
   if (action === 'unblock') return "Do'konni blokdan chiqarish";
   if (action === 'reset') return 'Owner parolini reset qilish';
+  if (action === 'revokeSessions') return 'Shop sessiyalarini bekor qilish';
   if (action === 'archive') return "Do'konni arxivlash";
   if (action === 'unarchive') return "Do'konni arxivdan chiqarish";
   if (action === 'delete') return "Do'konni o'chirish";
@@ -587,6 +598,8 @@ function getConfirmMessage(action: ConfirmAction, shopName: string) {
   if (action === 'unblock') return `${shopName} yana faol holatga o'tkaziladi.`;
   if (action === 'reset')
     return `${shopName} owneri uchun yangi bir martalik parol yaratiladi. Eski sessiyalar bekor qilinadi.`;
+  if (action === 'revokeSessions')
+    return `${shopName} uchun barcha faol shop sessiyalari bekor qilinadi. Userlar qayta login qiladi.`;
   if (action === 'archive')
     return `${shopName} arxivlanadi. Do'kon ro'yxatda yashiriladi va faol sessiyalar bekor qilinadi.`;
   if (action === 'unarchive')
@@ -600,6 +613,7 @@ function getConfirmLabel(action: ConfirmAction) {
   if (action === 'block') return 'Bloklash';
   if (action === 'unblock') return 'Blokdan chiqarish';
   if (action === 'reset') return 'Reset qilish';
+  if (action === 'revokeSessions') return 'Sessiyalarni bekor qilish';
   if (action === 'archive') return 'Arxivlash';
   if (action === 'unarchive') return 'Arxivdan chiqarish';
   if (action === 'delete') return "O'chirish";

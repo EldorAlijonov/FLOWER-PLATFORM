@@ -20,6 +20,8 @@ const pageTitles: Record<string, string> = {
   '/service/notifications/settings': 'Notification sozlamalari',
   '/service/plans': 'Tariflar / obuna',
   '/service/audit': 'Faollik tarixi',
+  '/service/security': 'Xavfsizlik',
+  '/service/system': 'Tizim holati',
   '/service/settings': 'Sozlamalar',
 };
 

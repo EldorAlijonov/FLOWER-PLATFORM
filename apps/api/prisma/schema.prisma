@@ -118,7 +118,6 @@ model User {
   fullName     String        @map("full_name")
   login        String        @unique
   passwordHash String        @map("password_hash")
-  temporaryPassword String?  @map("temporary_password")
   mustChangePassword Boolean @default(false) @map("must_change_password")
   role         UserRole      @default(STAFF)
   status       UserStatus    @default(ACTIVE)
@@ -142,6 +141,9 @@ model AuthSession {
   status         SessionStatus    @default(ACTIVE)
   expiresAt      DateTime         @map("expires_at")
   revokedAt      DateTime?        @map("revoked_at")
+  userAgent      String?          @map("user_agent")
+  ipAddress      String?          @map("ip_address")
+  lastSeenAt     DateTime?        @map("last_seen_at")
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
   platformUser   PlatformUser?    @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
@@ -150,6 +152,8 @@ model AuthSession {
   @@index([scope, status])
   @@index([platformUserId])
   @@index([userId])
+  @@index([status])
+  @@index([lastSeenAt])
   @@map("auth_sessions")
 }
 

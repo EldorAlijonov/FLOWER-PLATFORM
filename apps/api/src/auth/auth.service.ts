@@ -6,6 +6,9 @@ import { AuditService } from './audit.service';
 import { LoginRateLimitService } from './login-rate-limit.service';
 import { PasswordService } from './password.service';
 import { createSessionToken, hashSessionToken } from './session-cookie';
+import type { SessionRequestContext } from './auth.types';
+
+const lastSeenUpdateIntervalMs = 1000 * 60 * 5;
 
 @Injectable()
 export class AuthService {
@@ -16,7 +19,7 @@ export class AuthService {
     private readonly audit: AuditService,
   ) {}
 
-  async loginPlatform(login: string, password: string, ip?: string) {
+  async loginPlatform(login: string, password: string, ip?: string, context?: SessionRequestContext) {
     this.rateLimit.assertAllowed('platform', login, ip);
     const platformUser = await this.prisma.platformUser.findUnique({ where: { login } });
 
@@ -53,6 +56,9 @@ export class AuthService {
         tokenHash: hashSessionToken(token),
         platformUserId: platformUser.id,
         expiresAt,
+        ipAddress: context?.ip ?? ip,
+        userAgent: context?.userAgent,
+        lastSeenAt: new Date(),
       },
     });
     await this.prisma.platformUser.update({
@@ -60,7 +66,7 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
     await this.audit.record({
-      action: 'LOGIN_SUCCESS',
+      action: 'PLATFORM_LOGIN_SUCCESS',
       entity: 'PLATFORM_AUTH',
       platformUserId: platformUser.id,
       metadata: { login, ip },
@@ -77,7 +83,7 @@ export class AuthService {
     };
   }
 
-  async loginUnified(login: string, password: string, ip?: string) {
+  async loginUnified(login: string, password: string, ip?: string, context?: SessionRequestContext) {
     this.rateLimit.assertAllowed('platform', login, ip);
     this.rateLimit.assertAllowed('shop', login, ip);
 
@@ -87,7 +93,7 @@ export class AuthService {
       if (!(await this.passwordService.verify(password, platformUser.passwordHash))) {
         this.rateLimit.recordFailure('platform', login, ip);
         await this.audit.record({
-          action: 'LOGIN_FAILED',
+          action: 'PLATFORM_LOGIN_FAILED',
           entity: 'PLATFORM_AUTH',
           platformUserId: platformUser.id,
           metadata: { login, ip, reason: 'invalid_password' },
@@ -120,6 +126,9 @@ export class AuthService {
           tokenHash: hashSessionToken(token),
           platformUserId: platformUser.id,
           expiresAt,
+          ipAddress: context?.ip ?? ip,
+          userAgent: context?.userAgent,
+          lastSeenAt: new Date(),
         },
       });
       await this.prisma.platformUser.update({
@@ -127,7 +136,7 @@ export class AuthService {
         data: { lastLoginAt: new Date() },
       });
       await this.audit.record({
-        action: 'LOGIN_SUCCESS',
+        action: 'PLATFORM_LOGIN_SUCCESS',
         entity: 'PLATFORM_AUTH',
         platformUserId: platformUser.id,
         metadata: { login, ip },
@@ -155,7 +164,7 @@ export class AuthService {
     if (!user) {
       this.rateLimit.recordFailure('shop', login, ip);
       await this.audit.record({
-        action: 'LOGIN_FAILED',
+        action: 'SHOP_LOGIN_FAILED',
         entity: 'SHOP_AUTH',
         metadata: { login, ip, reason: 'login_not_found' },
       });
@@ -165,7 +174,7 @@ export class AuthService {
     if (!(await this.passwordService.verify(password, user.passwordHash))) {
       this.rateLimit.recordFailure('shop', login, ip);
       await this.audit.record({
-        action: 'LOGIN_FAILED',
+        action: 'SHOP_LOGIN_FAILED',
         entity: 'SHOP_AUTH',
         shopId: user.shopId,
         userId: user.id,
@@ -205,17 +214,20 @@ export class AuthService {
     await this.prisma.authSession.create({
       data: {
         scope: AuthSessionScope.SHOP,
-        tokenHash: hashSessionToken(token),
-        userId: user.id,
-        expiresAt,
-      },
-    });
+          tokenHash: hashSessionToken(token),
+          userId: user.id,
+          expiresAt,
+          ipAddress: context?.ip ?? ip,
+          userAgent: context?.userAgent,
+          lastSeenAt: new Date(),
+        },
+      });
     await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
     });
     await this.audit.record({
-      action: 'LOGIN_SUCCESS',
+      action: 'SHOP_LOGIN_SUCCESS',
       entity: 'SHOP_AUTH',
       shopId: user.shopId,
       userId: user.id,
@@ -240,7 +252,7 @@ export class AuthService {
     };
   }
 
-  async loginShop(login: string, password: string, ip?: string) {
+  async loginShop(login: string, password: string, ip?: string, context?: SessionRequestContext) {
     this.rateLimit.assertAllowed('shop', login, ip);
     const user = await this.prisma.user.findUnique({
       where: { login },
@@ -278,6 +290,9 @@ export class AuthService {
         tokenHash: hashSessionToken(token),
         userId: user.id,
         expiresAt,
+        ipAddress: context?.ip ?? ip,
+        userAgent: context?.userAgent,
+        lastSeenAt: new Date(),
       },
     });
     await this.prisma.user.update({
@@ -285,7 +300,7 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     });
     await this.audit.record({
-      action: 'LOGIN_SUCCESS',
+      action: 'SHOP_LOGIN_SUCCESS',
       entity: 'SHOP_AUTH',
       shopId: user.shopId,
       userId: user.id,
@@ -330,10 +345,13 @@ export class AuthService {
       throw new ForbiddenException(authMessages.forbidden);
     }
 
+    await this.touchSession(session.id, session.lastSeenAt);
+
     return {
       id: session.platformUser.id,
       login: session.platformUser.login,
       role: session.platformUser.role,
+      sessionId: session.id,
     };
   }
 
@@ -361,6 +379,8 @@ export class AuthService {
       throw new ForbiddenException(authMessages.forbidden);
     }
 
+    await this.touchSession(session.id, session.lastSeenAt);
+
     return {
       id: session.user.id,
       login: session.user.login,
@@ -368,6 +388,7 @@ export class AuthService {
       role: session.user.role,
       shopId: session.user.shopId,
       shopName: session.user.shop.name,
+      sessionId: session.id,
       mustChangePassword: session.user.mustChangePassword,
       permissions: this.permissionsForRole(session.user.role),
     };
@@ -506,6 +527,9 @@ export class AuthService {
         status: true,
         expiresAt: true,
         revokedAt: true,
+        ipAddress: true,
+        userAgent: true,
+        lastSeenAt: true,
         createdAt: true,
       },
     });
@@ -517,6 +541,9 @@ export class AuthService {
         status: session.status,
         expiresAt: session.expiresAt.toISOString(),
         revokedAt: session.revokedAt?.toISOString() ?? null,
+        ipAddress: session.ipAddress,
+        userAgent: session.userAgent,
+        lastSeenAt: session.lastSeenAt?.toISOString() ?? null,
         createdAt: session.createdAt.toISOString(),
         current: currentTokenHash === session.tokenHash,
       })),
@@ -684,7 +711,6 @@ export class AuthService {
       where: { id: user.id },
       data: {
         passwordHash: await this.passwordService.hash(newPassword),
-        temporaryPassword: null,
         mustChangePassword: false,
       },
     });
@@ -713,10 +739,23 @@ export class AuthService {
       .catch(() => undefined);
   }
 
+  private async touchSession(sessionId: string, lastSeenAt: Date | null) {
+    if (lastSeenAt && Date.now() - lastSeenAt.getTime() < lastSeenUpdateIntervalMs) {
+      return;
+    }
+
+    await this.prisma.authSession
+      .update({
+        where: { id: sessionId },
+        data: { lastSeenAt: new Date() },
+      })
+      .catch(() => undefined);
+  }
+
   private async recordFailedPlatform(login: string, ip?: string): Promise<never> {
     this.rateLimit.recordFailure('platform', login, ip);
     await this.audit.record({
-      action: 'LOGIN_FAILED',
+      action: 'PLATFORM_LOGIN_FAILED',
       entity: 'PLATFORM_AUTH',
       metadata: { login, ip },
     });
@@ -726,7 +765,7 @@ export class AuthService {
   private async recordFailedShop(login: string, ip?: string): Promise<never> {
     this.rateLimit.recordFailure('shop', login, ip);
     await this.audit.record({
-      action: 'LOGIN_FAILED',
+      action: 'SHOP_LOGIN_FAILED',
       entity: 'SHOP_AUTH',
       metadata: { login, ip },
     });

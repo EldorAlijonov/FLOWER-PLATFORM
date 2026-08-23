@@ -20,22 +20,45 @@ export class PlatformShopsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async getDashboard() {
+  async getDashboard(platformUserId: string) {
+    await this.createSubscriptionWarnings();
     const thirtyDaysAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 30);
+    const sevenDaysFromNow = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7);
     const [
       totalShops,
       activeShops,
       blockedShops,
       archivedShops,
+      expiringSubscriptions,
+      expiredSubscriptions,
+      unreadImportantNotifications,
       createdLast30Days,
       planGroups,
       recentShops,
+      expiringSubscriptionShops,
       recentAudit,
+      importantNotifications,
     ] = await Promise.all([
       this.prisma.shop.count({ where: { status: { not: 'ARCHIVED' } } }),
       this.prisma.shop.count({ where: { status: 'ACTIVE' } }),
       this.prisma.shop.count({ where: { status: 'BLOCKED' } }),
       this.prisma.shop.count({ where: { status: 'ARCHIVED' } }),
+      this.prisma.shop.count({
+        where: {
+          status: { not: 'ARCHIVED' },
+          subscriptionStatus: 'ACTIVE',
+          subscriptionEndAt: { gte: new Date(), lte: sevenDaysFromNow },
+        },
+      }),
+      this.prisma.shop.count({
+        where: {
+          status: { not: 'ARCHIVED' },
+          OR: [{ subscriptionStatus: 'EXPIRED' }, { subscriptionEndAt: { lt: new Date() } }],
+        },
+      }),
+      this.prisma.notification.count({
+        where: { platformUserId, isRead: false, isArchived: false, isImportant: true },
+      }),
       this.prisma.shop.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
       this.prisma.shop.groupBy({
         by: ['plan'],
@@ -48,10 +71,46 @@ export class PlatformShopsService {
         take: 5,
         select: this.shopListSelect(),
       }),
+      this.prisma.shop.findMany({
+        where: {
+          status: { not: 'ARCHIVED' },
+          subscriptionStatus: 'ACTIVE',
+          subscriptionEndAt: { gte: new Date(), lte: sevenDaysFromNow },
+        },
+        orderBy: { subscriptionEndAt: 'asc' },
+        take: 5,
+        select: this.shopListSelect(),
+      }),
       this.prisma.auditLog.findMany({
         orderBy: { createdAt: 'desc' },
-        take: 8,
+        take: 5,
         select: this.auditLogSelect(),
+      }),
+      this.prisma.notification.findMany({
+        where: {
+          platformUserId,
+          isArchived: false,
+          OR: [{ isImportant: true }, { type: { in: ['WARNING', 'ERROR'] } }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          type: true,
+          category: true,
+          title: true,
+          message: true,
+          actionUrl: true,
+          actionLabel: true,
+          isRead: true,
+          isImportant: true,
+          isArchived: true,
+          createdAt: true,
+          readAt: true,
+          archivedAt: true,
+          metadata: true,
+          shop: { select: { id: true, name: true } },
+        },
       }),
     ]);
 
@@ -60,6 +119,9 @@ export class PlatformShopsService {
       activeShops,
       blockedShops,
       archivedShops,
+      expiringSubscriptions,
+      expiredSubscriptions,
+      unreadImportantNotifications,
       createdLast30Days,
       plans: {
         START: planGroups.find((group) => group.plan === 'START')?._count.id ?? 0,
@@ -67,7 +129,14 @@ export class PlatformShopsService {
         PRO: planGroups.find((group) => group.plan === 'PRO')?._count.id ?? 0,
       },
       recentShops: recentShops.map(this.serializeShop),
+      expiringSubscriptionShops: expiringSubscriptionShops.map(this.serializeShop),
       recentAudit: recentAudit.map((log) => this.serializeAuditLog(log)),
+      importantNotifications: importantNotifications.map((notification) => ({
+        ...notification,
+        createdAt: notification.createdAt.toISOString(),
+        readAt: notification.readAt?.toISOString() ?? null,
+        archivedAt: notification.archivedAt?.toISOString() ?? null,
+      })),
     };
   }
 
@@ -167,33 +236,59 @@ export class PlatformShopsService {
   }
 
   async getShop(id: string) {
-    const shop = await this.prisma.shop.findUnique({
-      where: { id },
-      select: {
-        ...this.shopListSelect(),
-        updatedAt: true,
-        users: {
-          where: { role: 'OWNER' },
-          orderBy: { createdAt: 'asc' },
-          take: 1,
-          select: {
-            id: true,
-            fullName: true,
-            login: true,
-            status: true,
-            role: true,
-            lastLoginAt: true,
-            mustChangePassword: true,
-            temporaryPassword: true,
+    const [shop, activeSessionCount, recentNotifications] = await Promise.all([
+      this.prisma.shop.findUnique({
+        where: { id },
+        select: {
+          ...this.shopListSelect(),
+          updatedAt: true,
+          users: {
+            where: { role: 'OWNER' },
+            orderBy: { createdAt: 'asc' },
+            take: 1,
+            select: {
+              id: true,
+              fullName: true,
+              login: true,
+              status: true,
+              role: true,
+              lastLoginAt: true,
+              mustChangePassword: true,
+            },
+          },
+          auditLogs: {
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+            select: this.auditLogSelect(),
           },
         },
-        auditLogs: {
-          orderBy: { createdAt: 'desc' },
-          take: 5,
-          select: this.auditLogSelect(),
+      }),
+      this.prisma.authSession.count({
+        where: { scope: 'SHOP', status: 'ACTIVE', user: { shopId: id } },
+      }),
+      this.prisma.notification.findMany({
+        where: { shopId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          type: true,
+          category: true,
+          title: true,
+          message: true,
+          actionUrl: true,
+          actionLabel: true,
+          isRead: true,
+          isImportant: true,
+          isArchived: true,
+          createdAt: true,
+          readAt: true,
+          archivedAt: true,
+          metadata: true,
+          shop: { select: { id: true, name: true } },
         },
-      },
-    });
+      }),
+    ]);
 
     if (!shop) {
       throw new NotFoundException({ message: "Do'kon topilmadi." });
@@ -208,10 +303,16 @@ export class PlatformShopsService {
         ? {
             ...owner,
             lastLoginAt: owner.lastLoginAt?.toISOString() ?? null,
-            temporaryPassword: owner.mustChangePassword ? owner.temporaryPassword : null,
           }
         : null,
+      activeSessionCount,
       recentAudit: shop.auditLogs.map((log) => this.serializeAuditLog(log)),
+      recentNotifications: recentNotifications.map((notification) => ({
+        ...notification,
+        createdAt: notification.createdAt.toISOString(),
+        readAt: notification.readAt?.toISOString() ?? null,
+        archivedAt: notification.archivedAt?.toISOString() ?? null,
+      })),
     };
   }
 
@@ -241,7 +342,6 @@ export class PlatformShopsService {
             fullName: input.ownerName,
             login,
             passwordHash,
-            temporaryPassword,
             mustChangePassword: true,
             role: 'OWNER',
             status: 'ACTIVE',
@@ -332,7 +432,7 @@ export class PlatformShopsService {
       });
 
       await this.recordAudit(tx, {
-        action: 'SHOP_SUBSCRIPTION_UPDATED',
+        action: 'SUBSCRIPTION_UPDATED',
         shopId: id,
         platformUserId,
         metadata: { shopName: shop.name, subscriptionStatus: input.subscriptionStatus },
@@ -400,7 +500,7 @@ export class PlatformShopsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: owner.id },
-        data: { passwordHash, temporaryPassword, mustChangePassword: true },
+        data: { passwordHash, mustChangePassword: true },
       });
       await tx.authSession.updateMany({
         where: { userId: owner.id, scope: 'SHOP', status: 'ACTIVE' },
@@ -473,40 +573,40 @@ export class PlatformShopsService {
   }
 
   async deleteShop(id: string, platformUserId: string) {
+    await this.archiveShop(id, platformUserId);
+    return { ok: true, archived: true };
+  }
+
+  async revokeShopSessions(id: string, platformUserId: string) {
     const shop = await this.ensureShopExists(id);
-
-    await this.prisma.$transaction(async (tx) => {
-      const users = await tx.user.findMany({
-        where: { shopId: id },
-        select: { id: true },
+    const result = await this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.authSession.updateMany({
+        where: { scope: 'SHOP', user: { shopId: id }, status: 'ACTIVE' },
+        data: { status: 'REVOKED', revokedAt: new Date() },
       });
-      const userIds = users.map((user) => user.id);
-
-      if (userIds.length > 0) {
-        await tx.authSession.deleteMany({
-          where: { userId: { in: userIds } },
-        });
-        await tx.auditLog.updateMany({
-          where: { userId: { in: userIds } },
-          data: { userId: null },
-        });
-        await tx.user.deleteMany({
-          where: { id: { in: userIds } },
-        });
-      }
 
       await this.recordAudit(tx, {
-        action: 'SHOP_DELETED',
+        action: 'SHOP_SESSIONS_REVOKED',
         shopId: id,
         platformUserId,
-        metadata: { shopName: shop.name },
+        metadata: { shopName: shop.name, revokedCount: revoked.count },
       });
-      await tx.shop.delete({ where: { id } });
+
+      return revoked;
     });
 
-    await this.notifyShopDeleted(shop.name);
+    await this.notifications.createForPlatformAdmins({
+      type: 'WARNING',
+      category: 'SECURITY',
+      title: "Shop sessiyalari bekor qilindi",
+      message: `${shop.name} uchun ${result.count} ta sessiya bekor qilindi.`,
+      shopId: id,
+      actionUrl: `/service/shops/${id}`,
+      actionLabel: "Ko'rish",
+      metadata: { event: 'SHOP_SESSIONS_REVOKED', revokedCount: result.count },
+    });
 
-    return { ok: true };
+    return { ok: true, revoked: result.count };
   }
 
   private async assertLoginAvailable(login: string) {
@@ -825,19 +925,6 @@ export class PlatformShopsService {
     });
   }
 
-  private async notifyShopDeleted(shopName: string) {
-    await this.notifications.createForPlatformAdmins({
-      type: 'ERROR',
-      category: 'SHOP',
-      title: "Do'kon o'chirildi",
-      message: `${shopName} platformadan o'chirildi.`,
-      actionUrl: '/service/shops',
-      actionLabel: "Ro'yxat",
-      isImportant: true,
-      metadata: { event: 'SHOP_DELETED' },
-    });
-  }
-
   private async notifySubscriptionUpdated(
     shopId: string,
     shopName: string,
@@ -858,11 +945,64 @@ export class PlatformShopsService {
       actionLabel: "Ko'rish",
       isImportant: expired,
       metadata: {
-        event: expired ? 'SUBSCRIPTION_EXPIRED' : 'SHOP_SUBSCRIPTION_UPDATED',
+        event: expired ? 'SUBSCRIPTION_EXPIRED' : 'SUBSCRIPTION_UPDATED',
         subscriptionStatus,
         subscriptionEndAt: subscriptionEndAt?.toISOString() ?? null,
       },
     });
+  }
+
+  private async createSubscriptionWarnings() {
+    const now = new Date();
+    const sevenDaysFromNow = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 7);
+    const shops = await this.prisma.shop.findMany({
+      where: {
+        status: { not: 'ARCHIVED' },
+        subscriptionEndAt: { lte: sevenDaysFromNow },
+      },
+      select: {
+        id: true,
+        name: true,
+        subscriptionStatus: true,
+        subscriptionEndAt: true,
+      },
+      take: 200,
+      orderBy: { subscriptionEndAt: 'asc' },
+    });
+
+    await Promise.all(
+      shops.map(async (shop) => {
+        if (!shop.subscriptionEndAt) return;
+
+        const endDateKey = shop.subscriptionEndAt.toISOString().slice(0, 10);
+        const daysRemaining = Math.ceil(
+          (shop.subscriptionEndAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+        );
+        const expired = shop.subscriptionStatus === 'EXPIRED' || daysRemaining < 0;
+        const bucket = expired ? 'expired' : [7, 3, 1].includes(daysRemaining) ? `${daysRemaining}days` : null;
+
+        if (!bucket) return;
+
+        await this.notifications.createForPlatformAdmins({
+          type: expired ? 'ERROR' : 'WARNING',
+          category: 'SUBSCRIPTION',
+          title: expired ? 'Obuna muddati tugagan' : `Obuna tugashiga ${daysRemaining} kun qoldi`,
+          message: expired
+            ? `${shop.name} obuna muddati tugagan.`
+            : `${shop.name} obunasi ${endDateKey} sanasida tugaydi.`,
+          shopId: shop.id,
+          actionUrl: `/service/shops/${shop.id}`,
+          actionLabel: "Ko'rish",
+          isImportant: true,
+          eventKey: `subscription:${shop.id}:${bucket}:${endDateKey}`,
+          metadata: {
+            event: expired ? 'SUBSCRIPTION_EXPIRED' : 'SUBSCRIPTION_EXPIRING',
+            bucket,
+            subscriptionEndAt: shop.subscriptionEndAt.toISOString(),
+          },
+        });
+      }),
+    );
   }
 
   private auditDescription(action: string, metadata: unknown) {
@@ -877,8 +1017,8 @@ export class PlatformShopsService {
     if (action === 'OWNER_PASSWORD_RESET') return `${shopName} owner paroli reset qilindi.`;
     if (action === 'SHOP_ARCHIVED') return `${shopName} arxivlandi.`;
     if (action === 'SHOP_UNARCHIVED') return `${shopName} arxivdan chiqarildi.`;
-    if (action === 'SHOP_DELETED') return `${shopName} o'chirildi.`;
-    if (action === 'SHOP_SUBSCRIPTION_UPDATED')
+    if (action === 'SHOP_SESSIONS_REVOKED') return `${shopName} sessiyalari bekor qilindi.`;
+    if (action === 'SUBSCRIPTION_UPDATED' || action === 'SHOP_SUBSCRIPTION_UPDATED')
       return `${shopName} obuna holati yangilandi.`;
 
     return action;

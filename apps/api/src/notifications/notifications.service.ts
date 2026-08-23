@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationCategory, NotificationType, Prisma } from '@prisma/client';
-import { Observable } from 'rxjs';
 import { PrismaService } from '../database/prisma.service';
+import { InMemoryNotificationRealtimePublisher } from './notification-realtime.publisher';
 import type { ListNotificationsQuery } from './notifications.dto';
 
 type CreateNotificationInput = {
@@ -32,27 +32,17 @@ const preferenceCategories: NotificationCategory[] = [
 
 @Injectable()
 export class NotificationsService {
-  private readonly listeners = new Map<string, Set<(notification: unknown) => void>>();
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: InMemoryNotificationRealtimePublisher,
+  ) {}
 
-  constructor(private readonly prisma: PrismaService) {}
+  health() {
+    return this.realtime.health();
+  }
 
   stream(platformUserId: string) {
-    return new Observable<{ type: string; data: unknown }>((subscriber) => {
-      const emit = (notification: unknown) => {
-        subscriber.next({ type: 'notification', data: notification });
-      };
-      const listeners = this.listeners.get(platformUserId) ?? new Set();
-      listeners.add(emit);
-      this.listeners.set(platformUserId, listeners);
-      subscriber.next({ type: 'connected', data: { ok: true } });
-
-      return () => {
-        listeners.delete(emit);
-        if (listeners.size === 0) {
-          this.listeners.delete(platformUserId);
-        }
-      };
-    });
+    return this.realtime.stream(platformUserId);
   }
 
   async list(platformUserId: string, query: ListNotificationsQuery) {
@@ -213,7 +203,7 @@ export class NotificationsService {
       select: this.notificationSelect(),
     });
     const serialized = this.serialize(notification);
-    this.emit(input.platformUserId, serialized);
+    this.realtime.publish(input.platformUserId, serialized);
 
     return serialized;
   }
@@ -264,18 +254,6 @@ export class NotificationsService {
     });
 
     return preference?.enabled ?? true;
-  }
-
-  private emit(platformUserId: string, notification: unknown) {
-    const listeners = this.listeners.get(platformUserId);
-
-    if (!listeners) {
-      return;
-    }
-
-    for (const listener of listeners) {
-      listener(notification);
-    }
   }
 
   private async findOwned(platformUserId: string, id: string) {

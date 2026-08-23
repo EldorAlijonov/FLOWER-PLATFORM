@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { PlatformAuthGuard } from '../auth/platform-auth.guard';
+import type { AuthenticatedRequest } from '../auth/auth.types';
 import {
   createPlatformShopSchema,
   deletePlatformAuditLogsSchema,
@@ -29,8 +30,8 @@ export class PlatformDashboardController {
   constructor(private readonly platformShopsService: PlatformShopsService) {}
 
   @Get()
-  dashboard() {
-    return this.platformShopsService.getDashboard();
+  dashboard(@Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.getDashboard(request.platformUser!.id);
   }
 }
 
@@ -109,7 +110,7 @@ export class PlatformShopsController {
   }
 
   @Post()
-  createShop(@Body() body: unknown, @Req() request: any) {
+  createShop(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
     const parsed = createPlatformShopSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -119,11 +120,11 @@ export class PlatformShopsController {
       });
     }
 
-    return this.platformShopsService.createShop(parsed.data, request.platformUser.id);
+    return this.platformShopsService.createShop(parsed.data, request.platformUser!.id);
   }
 
   @Patch(':id')
-  updateShop(@Param('id') id: string, @Body() body: unknown, @Req() request: any) {
+  updateShop(@Param('id') id: string, @Body() body: unknown, @Req() request: AuthenticatedRequest) {
     const parsed = updatePlatformShopSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -133,11 +134,15 @@ export class PlatformShopsController {
       });
     }
 
-    return this.platformShopsService.updateShop(id, parsed.data, request.platformUser.id);
+    return this.platformShopsService.updateShop(id, parsed.data, request.platformUser!.id);
   }
 
   @Patch(':id/subscription')
-  updateSubscription(@Param('id') id: string, @Body() body: unknown, @Req() request: any) {
+  updateSubscription(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
     const parsed = updateShopSubscriptionSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -147,36 +152,41 @@ export class PlatformShopsController {
       });
     }
 
-    return this.platformShopsService.updateSubscription(id, parsed.data, request.platformUser.id);
+    return this.platformShopsService.updateSubscription(id, parsed.data, request.platformUser!.id);
   }
 
   @Post(':id/block')
-  blockShop(@Param('id') id: string, @Req() request: any) {
-    return this.platformShopsService.blockShop(id, request.platformUser.id);
+  blockShop(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.blockShop(id, request.platformUser!.id);
   }
 
   @Post(':id/unblock')
-  unblockShop(@Param('id') id: string, @Req() request: any) {
-    return this.platformShopsService.unblockShop(id, request.platformUser.id);
+  unblockShop(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.unblockShop(id, request.platformUser!.id);
   }
 
   @Post(':id/reset-owner-password')
-  resetOwnerPassword(@Param('id') id: string, @Req() request: any) {
-    return this.platformShopsService.resetOwnerPassword(id, request.platformUser.id);
+  resetOwnerPassword(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.resetOwnerPassword(id, request.platformUser!.id);
+  }
+
+  @Post(':id/revoke-sessions')
+  revokeShopSessions(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.revokeShopSessions(id, request.platformUser!.id);
   }
 
   @Delete(':id')
-  deleteShop(@Param('id') id: string, @Req() request: any) {
-    return this.platformShopsService.deleteShop(id, request.platformUser.id);
+  deleteShop(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.deleteShop(id, request.platformUser!.id);
   }
 
   @Post(':id/archive')
-  archiveShop(@Param('id') id: string, @Req() request: any) {
-    return this.platformShopsService.archiveShop(id, request.platformUser.id);
+  archiveShop(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.archiveShop(id, request.platformUser!.id);
   }
 
   @Post(':id/unarchive')
-  unarchiveShop(@Param('id') id: string, @Req() request: any) {
-    return this.platformShopsService.unarchiveShop(id, request.platformUser.id);
+  unarchiveShop(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.unarchiveShop(id, request.platformUser!.id);
   }
 }

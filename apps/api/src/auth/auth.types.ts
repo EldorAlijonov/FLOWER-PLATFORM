@@ -5,6 +5,7 @@ export type ShopRequestUser = {
   role: string;
   shopId: string;
   shopName: string;
+  sessionId?: string;
   permissions: string[];
 };
 
@@ -12,6 +13,7 @@ export type PlatformRequestUser = {
   id: string;
   login: string;
   role: string;
+  sessionId?: string;
 };
 
 export type AuthenticatedRequest = {
@@ -19,4 +21,13 @@ export type AuthenticatedRequest = {
   platformUser?: PlatformRequestUser;
   ip?: string;
   headers: Record<string, string | string[] | undefined>;
+};
+
+export type SessionRequestContext = {
+  ip?: string;
+  userAgent?: string;
+};
+
+export type CookieResponse = {
+  setHeader: (name: string, value: string | string[]) => void;
 };

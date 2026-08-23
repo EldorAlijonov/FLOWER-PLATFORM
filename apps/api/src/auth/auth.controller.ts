@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
 import { z } from 'zod';
 import { authCookies } from './auth.constants';
+import type { AuthenticatedRequest, CookieResponse } from './auth.types';
 import { AuthService } from './auth.service';
 import { buildClearSessionCookie, buildSessionCookie, getCookieValue } from './session-cookie';
 
@@ -34,8 +35,8 @@ export class AuthController {
   @Post('login')
   async login(
     @Body() body: unknown,
-    @Req() request: any,
-    @Res({ passthrough: true }) response: any,
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: CookieResponse,
   ) {
     const parsed = loginSchema.safeParse(body);
 
@@ -47,7 +48,10 @@ export class AuthController {
     }
 
     const input = parsed.data;
-    const result = await this.authService.loginUnified(input.login, input.password, request.ip);
+    const result = await this.authService.loginUnified(input.login, input.password, request.ip, {
+      ip: request.ip,
+      userAgent: getHeader(request, 'user-agent'),
+    });
     const cookieName = result.cookie === 'platform' ? authCookies.platform : authCookies.shop;
 
     response.setHeader('Set-Cookie', [
@@ -64,7 +68,7 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@Req() request: any) {
+  me(@Req() request: AuthenticatedRequest) {
     const platformToken = getCookieValue(request.headers.cookie, authCookies.platform);
     const shopToken = getCookieValue(request.headers.cookie, authCookies.shop);
 
@@ -72,7 +76,10 @@ export class AuthController {
   }
 
   @Post('logout')
-  async logout(@Req() request: any, @Res({ passthrough: true }) response: any) {
+  async logout(
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: CookieResponse,
+  ) {
     const platformToken = getCookieValue(request.headers.cookie, authCookies.platform);
     const shopToken = getCookieValue(request.headers.cookie, authCookies.shop);
 
@@ -86,7 +93,7 @@ export class AuthController {
   }
 
   @Post('change-password')
-  async changePassword(@Body() body: unknown, @Req() request: any) {
+  async changePassword(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
     const parsed = changePasswordSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -105,4 +112,9 @@ export class AuthController {
 
     return this.authService.changeShopPassword(shopUser.id, parsed.data.newPassword);
   }
+}
+
+function getHeader(request: AuthenticatedRequest, name: string) {
+  const value = request.headers[name];
+  return Array.isArray(value) ? value[0] : value;
 }

@@ -1,5 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { Archive, CalendarPlus, Clock3, CreditCard, Store, StoreIcon, TriangleAlert } from 'lucide-react';
+import {
+  Archive,
+  BellRing,
+  CalendarClock,
+  CalendarPlus,
+  Clock3,
+  CreditCard,
+  Store,
+  StoreIcon,
+  TriangleAlert,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ServicePagination } from '../../components/service/ServicePagination';
@@ -66,6 +76,27 @@ export function ServiceDashboardPage() {
       to: '/service/shops?sort=created_desc',
     },
     {
+      title: 'Obunasi tugayotganlar',
+      value: String(dashboardQuery.data.expiringSubscriptions),
+      subtitle: '7 kun ichida tugaydigan obunalar',
+      icon: CalendarClock,
+      to: '/service/plans',
+    },
+    {
+      title: 'Obunasi tugaganlar',
+      value: String(dashboardQuery.data.expiredSubscriptions),
+      subtitle: 'Expired holatdagi obunalar',
+      icon: TriangleAlert,
+      to: '/service/plans',
+    },
+    {
+      title: 'Muhim unread',
+      value: String(dashboardQuery.data.unreadImportantNotifications),
+      subtitle: "O'qilmagan muhim bildirishnomalar",
+      icon: BellRing,
+      to: '/service/notifications?status=important',
+    },
+    {
       title: 'START / BUSINESS / PRO',
       value: `${dashboardQuery.data.plans.START}/${dashboardQuery.data.plans.BUSINESS}/${dashboardQuery.data.plans.PRO}`,
       subtitle: "Tariflar bo'yicha taqsimot",
@@ -87,6 +118,55 @@ export function ServiceDashboardPage() {
         {stats.map((stat) => (
           <ServiceStatCard key={stat.title} {...stat} />
         ))}
+      </section>
+
+      <section className="grid gap-5 lg:grid-cols-2">
+        <section className="rounded-md border border-ink-200 bg-[#dfe8df] shadow-sm">
+          <div className="border-b border-ink-200 px-4 py-4 sm:px-5">
+            <h2 className="text-base font-semibold text-ink-950">Obunasi tugayotgan do'konlar</h2>
+          </div>
+          <div className="divide-y divide-ink-100">
+            {dashboardQuery.data.expiringSubscriptionShops.map((shop) => (
+              <Link
+                className="grid gap-2 px-4 py-4 text-sm transition hover:bg-[#f2f7f1] sm:grid-cols-[1fr_8rem] sm:items-center sm:px-5"
+                key={shop.id}
+                to={`/service/shops/${shop.id}`}
+              >
+                <div>
+                  <p className="font-semibold text-ink-950">{shop.name}</p>
+                  <p className="mt-1 text-xs text-ink-500">{shop.ownerName}</p>
+                </div>
+                <p className="font-medium text-ink-700">
+                  {shop.subscriptionEndAt ? new Date(shop.subscriptionEndAt).toLocaleDateString('uz-UZ') : '-'}
+                </p>
+              </Link>
+            ))}
+            {dashboardQuery.data.expiringSubscriptionShops.length === 0 ? (
+              <p className="p-4 text-sm text-ink-500">7 kun ichida tugaydigan obuna yo'q.</p>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="rounded-md border border-ink-200 bg-[#dfe8df] shadow-sm">
+          <div className="border-b border-ink-200 px-4 py-4 sm:px-5">
+            <h2 className="text-base font-semibold text-ink-950">Muhim bildirishnomalar</h2>
+          </div>
+          <div className="divide-y divide-ink-100">
+            {dashboardQuery.data.importantNotifications.map((notification) => (
+              <Link
+                className="block px-4 py-4 text-sm transition hover:bg-[#f2f7f1] sm:px-5"
+                key={notification.id}
+                to={notification.actionUrl ?? '/service/notifications'}
+              >
+                <p className="font-semibold text-ink-950">{notification.title}</p>
+                <p className="mt-1 text-ink-600">{notification.message}</p>
+              </Link>
+            ))}
+            {dashboardQuery.data.importantNotifications.length === 0 ? (
+              <p className="p-4 text-sm text-ink-500">Muhim bildirishnoma yo'q.</p>
+            ) : null}
+          </div>
+        </section>
       </section>
 
       <section className="rounded-md border border-ink-200 bg-[#dfe8df] shadow-sm">

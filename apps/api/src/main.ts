@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { ApiExceptionFilter } from './common/errors/api-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -14,6 +15,37 @@ async function bootstrap() {
     origin: Array.from(new Set(allowedOrigins)),
     credentials: true,
   });
+  app.useGlobalFilters(new ApiExceptionFilter());
+  app.use(
+    (
+      request: { method: string; headers: Record<string, string | undefined> },
+      response: unknown,
+      next: () => void,
+    ) => {
+      if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+        next();
+        return;
+      }
+
+      const origin = request.headers.origin;
+      const refererOrigin = getOrigin(request.headers.referer);
+      const allowed = new Set(allowedOrigins);
+      const source = origin ?? refererOrigin;
+
+      if (source && !allowed.has(source)) {
+        const forbidden = response as {
+          status: (statusCode: number) => { json: (body: unknown) => void };
+        };
+        forbidden.status(403).json({
+          code: 'CSRF_ORIGIN_FORBIDDEN',
+          message: 'Request origin is not allowed.',
+        });
+        return;
+      }
+
+      next();
+    },
+  );
   app.setGlobalPrefix('api');
 
   if (process.env.ENABLE_SWAGGER === 'true' || process.env.NODE_ENV !== 'production') {
@@ -31,3 +63,13 @@ async function bootstrap() {
 }
 
 void bootstrap();
+
+function getOrigin(value: string | undefined) {
+  if (!value) return undefined;
+
+  try {
+    return new URL(value).origin;
+  } catch {
+    return undefined;
+  }
+}

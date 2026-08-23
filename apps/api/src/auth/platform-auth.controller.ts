@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { authCookies } from './auth.constants';
+import type { AuthenticatedRequest } from './auth.types';
 import { AuthService } from './auth.service';
 import { PlatformAuthGuard } from './platform-auth.guard';
 import { getCookieValue } from './session-cookie';
@@ -44,22 +45,22 @@ export class PlatformAuthController {
 
   @Get('profile')
   @UseGuards(PlatformAuthGuard)
-  profile(@Req() request: any) {
+  profile(@Req() request: AuthenticatedRequest) {
     return {
-      user: request.platformUser,
+      user: request.platformUser!,
     };
   }
 
   @Get('security')
   @UseGuards(PlatformAuthGuard)
-  security(@Req() request: any) {
+  security(@Req() request: AuthenticatedRequest) {
     const token = getCookieValue(request.headers.cookie, authCookies.platform);
-    return this.authService.getPlatformSecurity(request.platformUser.id, token);
+    return this.authService.getPlatformSecurity(request.platformUser!.id, token);
   }
 
   @Post('change-password')
   @UseGuards(PlatformAuthGuard)
-  changePassword(@Body() body: unknown, @Req() request: any) {
+  changePassword(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
     const parsed = platformPasswordChangeSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -75,7 +76,7 @@ export class PlatformAuthController {
 
     const token = getCookieValue(request.headers.cookie, authCookies.platform);
     return this.authService.changePlatformPassword(
-      request.platformUser.id,
+      request.platformUser!.id,
       parsed.data.currentPassword,
       parsed.data.newPassword,
       token,
@@ -84,7 +85,7 @@ export class PlatformAuthController {
 
   @Post('change-login')
   @UseGuards(PlatformAuthGuard)
-  changeLogin(@Body() body: unknown, @Req() request: any) {
+  changeLogin(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
     const parsed = platformLoginChangeSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -99,7 +100,7 @@ export class PlatformAuthController {
     }
 
     return this.authService.changePlatformLogin(
-      request.platformUser.id,
+      request.platformUser!.id,
       parsed.data.login,
       parsed.data.currentPassword,
     );

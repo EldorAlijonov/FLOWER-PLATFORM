@@ -7,9 +7,11 @@ import { ServiceDashboardPage } from '../pages/service/ServiceDashboardPage';
 import { ServiceNotificationSettingsPage } from '../pages/service/ServiceNotificationSettingsPage';
 import { ServiceNotificationsPage } from '../pages/service/ServiceNotificationsPage';
 import { ServicePlansPage } from '../pages/service/ServicePlansPage';
+import { ServiceSecurityPage } from '../pages/service/ServiceSecurityPage';
 import { ServiceSettingsPage } from '../pages/service/ServiceSettingsPage';
 import { ServiceShopDetailPage } from '../pages/service/ServiceShopDetailPage';
 import { ServiceShopsPage } from '../pages/service/ServiceShopsPage';
+import { ServiceSystemPage } from '../pages/service/ServiceSystemPage';
 import { ProtectedServiceRoute, ProtectedShopRoute } from './protected-routes';
 
 export const router = createBrowserRouter([
@@ -64,6 +66,14 @@ export const router = createBrowserRouter([
       {
         path: 'audit',
         element: <ServiceAuditPage />,
+      },
+      {
+        path: 'security',
+        element: <ServiceSecurityPage />,
+      },
+      {
+        path: 'system',
+        element: <ServiceSystemPage />,
       },
       {
         path: 'settings',

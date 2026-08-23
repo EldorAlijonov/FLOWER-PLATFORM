@@ -72,9 +72,48 @@ export type PlatformSecurityResponse = {
     status: string;
     expiresAt: string;
     revokedAt: string | null;
+    ipAddress: string | null;
+    userAgent: string | null;
+    lastSeenAt: string | null;
     createdAt: string;
     current: boolean;
   }>;
+};
+
+export type PlatformSecurityCenter = {
+  sessions: Array<{
+    id: string;
+    status: string;
+    ipAddress: string | null;
+    userAgent: string | null;
+    deviceName: string;
+    lastSeenAt: string | null;
+    expiresAt: string;
+    revokedAt: string | null;
+    createdAt: string;
+    current: boolean;
+  }>;
+  failedLogins: Array<{
+    id: string;
+    action: string;
+    login: string;
+    ipAddress: string | null;
+    reason: string | null;
+    createdAt: string;
+  }>;
+  blockedShops: number;
+  securityNotifications: PlatformNotification[];
+};
+
+export type PlatformSystemHealth = {
+  status: 'HEALTHY' | 'DEGRADED' | 'DOWN';
+  api: 'UP' | 'DOWN';
+  database: 'UP' | 'DOWN';
+  notifications: 'UP' | 'DOWN';
+  uptimeSeconds: number;
+  version: string;
+  environment: string;
+  lastCheck: string;
 };
 
 export type ShopPlan = 'START' | 'BUSINESS' | 'PRO';
@@ -123,10 +162,11 @@ export type PlatformShopDetail = PlatformShop & {
     role: 'OWNER' | 'MANAGER' | 'STAFF';
     status: 'ACTIVE' | 'DISABLED';
     mustChangePassword: boolean;
-    temporaryPassword: string | null;
     lastLoginAt: string | null;
   } | null;
+  activeSessionCount: number;
   recentAudit: PlatformAuditLog[];
+  recentNotifications: PlatformNotification[];
 };
 
 export type CreatePlatformShopBody = {
@@ -166,10 +206,15 @@ export type PlatformDashboard = {
   activeShops: number;
   blockedShops: number;
   archivedShops: number;
+  expiringSubscriptions: number;
+  expiredSubscriptions: number;
+  unreadImportantNotifications: number;
   createdLast30Days: number;
   plans: Record<ShopPlan, number>;
   recentShops: PlatformShop[];
+  expiringSubscriptionShops: PlatformShop[];
   recentAudit: PlatformAuditLog[];
+  importantNotifications: PlatformNotification[];
 };
 
 export type PlatformPlans = {
@@ -396,6 +441,11 @@ export function createApiClient(options: ApiClientOptions) {
           method: 'POST',
         });
       },
+      revokeSessions(id: string): Promise<{ ok: true; revoked: number }> {
+        return createApiClient(options).request(`/v1/platform/shops/${id}/revoke-sessions`, {
+          method: 'POST',
+        });
+      },
       delete(id: string): Promise<{ ok: true }> {
         return createApiClient(options).request(`/v1/platform/shops/${id}`, { method: 'DELETE' });
       },
@@ -420,6 +470,28 @@ export function createApiClient(options: ApiClientOptions) {
     platformPlans: {
       list(): Promise<PlatformPlans> {
         return createApiClient(options).request('/v1/platform/plans');
+      },
+    },
+
+    platformSecurity: {
+      get(): Promise<PlatformSecurityCenter> {
+        return createApiClient(options).request('/v1/platform/security');
+      },
+      revokeSession(id: string): Promise<{ ok: true; revoked: number }> {
+        return createApiClient(options).request(`/v1/platform/security/sessions/${id}/revoke`, {
+          method: 'POST',
+        });
+      },
+      revokeOtherSessions(): Promise<{ ok: true; revoked: number }> {
+        return createApiClient(options).request('/v1/platform/security/sessions/revoke-others', {
+          method: 'POST',
+        });
+      },
+    },
+
+    platformSystem: {
+      health(): Promise<PlatformSystemHealth> {
+        return createApiClient(options).request('/v1/platform/system/health');
       },
     },
 

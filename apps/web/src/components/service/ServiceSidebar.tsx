@@ -1,6 +1,17 @@
 import type { ReactNode } from 'react';
 import type { ServiceMenuPosition } from '../../lib/service-menu-preferences';
-import { Bell, ChevronsLeft, ChevronsRight, CreditCard, History, Home, Settings, Store } from 'lucide-react';
+import {
+  Activity,
+  Bell,
+  ChevronsLeft,
+  ChevronsRight,
+  CreditCard,
+  History,
+  Home,
+  Settings,
+  ShieldCheck,
+  Store,
+} from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 
 const navigationItems = [
@@ -9,6 +20,8 @@ const navigationItems = [
   { label: 'Bildirishnomalar', to: '/service/notifications', icon: Bell },
   { label: 'Tariflar / obuna', to: '/service/plans', icon: CreditCard },
   { label: 'Faollik tarixi', to: '/service/audit', icon: History },
+  { label: 'Xavfsizlik', to: '/service/security', icon: ShieldCheck },
+  { label: 'Tizim holati', to: '/service/system', icon: Activity },
   { label: 'Sozlamalar', to: '/service/settings', icon: Settings },
 ];
 
