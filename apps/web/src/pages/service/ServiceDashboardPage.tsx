@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Archive, CalendarPlus, Clock3, CreditCard, Store, StoreIcon, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ServicePagination } from '../../components/service/ServicePagination';
 import { ServiceStatCard } from '../../components/service/ServiceStatCard';
 import { ShopStatusBadge } from '../../components/service/ShopStatusBadge';
@@ -34,36 +35,42 @@ export function ServiceDashboardPage() {
       value: String(dashboardQuery.data.totalShops),
       subtitle: "Platformadagi barcha do'konlar",
       icon: Store,
+      to: '/service/shops',
     },
     {
       title: "Faol do'konlar",
       value: String(dashboardQuery.data.activeShops),
       subtitle: "Hozir faol ishlayotgan do'konlar",
       icon: StoreIcon,
+      to: '/service/shops?status=ACTIVE',
     },
     {
       title: "Bloklangan do'konlar",
       value: String(dashboardQuery.data.blockedShops),
       subtitle: "Kirish cheklangan do'konlar",
       icon: TriangleAlert,
+      to: '/service/shops?status=BLOCKED',
     },
     {
       title: 'Arxivlangan',
       value: String(dashboardQuery.data.archivedShops),
       subtitle: "Ro'yxatdan chiqarilgan do'konlar",
       icon: Archive,
+      to: '/service/shops?status=ARCHIVED',
     },
     {
       title: '30 kun ichida',
       value: String(dashboardQuery.data.createdLast30Days),
       subtitle: "Oxirgi 30 kunda yaratilgan do'konlar",
       icon: CalendarPlus,
+      to: '/service/shops?sort=created_desc',
     },
     {
       title: 'START / BUSINESS / PRO',
       value: `${dashboardQuery.data.plans.START}/${dashboardQuery.data.plans.BUSINESS}/${dashboardQuery.data.plans.PRO}`,
       subtitle: "Tariflar bo'yicha taqsimot",
       icon: CreditCard,
+      to: '/service/plans',
     },
   ];
   const recentShops = dashboardQuery.data.recentShops;
@@ -89,9 +96,10 @@ export function ServiceDashboardPage() {
         </div>
         <div className="divide-y divide-ink-100">
           {paginatedRecentShops.map((shop, index) => (
-            <div
-              className="grid gap-3 px-4 py-4 text-sm transition hover:bg-[#f2f7f1] sm:grid-cols-[3rem_1.4fr_0.8fr_0.8fr_0.7fr] sm:items-center sm:px-5"
+            <Link
+              className="grid gap-3 px-4 py-4 text-sm transition hover:bg-[#f2f7f1] focus:outline-none focus:ring-4 focus:ring-brand-100 sm:grid-cols-[3rem_1.4fr_0.8fr_0.8fr_0.7fr] sm:items-center sm:px-5"
               key={shop.id}
+              to={`/service/shops/${shop.id}`}
             >
               <span className="font-medium text-ink-500">
                 {(currentRecentPage - 1) * RECENT_SHOPS_PAGE_SIZE + index + 1}
@@ -103,7 +111,7 @@ export function ServiceDashboardPage() {
               <ShopStatusBadge status={shop.status} />
               <p className="text-ink-600">{new Date(shop.createdAt).toLocaleDateString('uz-UZ')}</p>
               <p className="font-medium text-ink-700">{shop.plan}</p>
-            </div>
+            </Link>
           ))}
           {dashboardQuery.data.recentShops.length === 0 ? (
             <p className="p-4 text-sm text-ink-500">Hozircha do'konlar mavjud emas.</p>
@@ -126,16 +134,22 @@ export function ServiceDashboardPage() {
         </div>
         <div className="divide-y divide-ink-100">
           {dashboardQuery.data.recentAudit.map((log) => (
-            <div className="grid gap-2 px-4 py-4 text-sm transition hover:bg-[#f2f7f1] sm:grid-cols-[11rem_1fr_9rem]" key={log.id}>
-              <p className="text-ink-500">{new Date(log.createdAt).toLocaleString('uz-UZ')}</p>
-              <div>
+            <Link
+              className="grid gap-3 px-4 py-4 text-sm transition hover:bg-[#f2f7f1] focus:outline-none focus:ring-4 focus:ring-brand-100 md:grid-cols-[12rem_minmax(0,1fr)_10rem] md:items-center"
+              key={log.id}
+              to={log.shop ? `/service/audit?shopId=${log.shop.id}` : `/service/audit?action=${log.action}`}
+            >
+              <p className="whitespace-nowrap text-ink-500">
+                {new Date(log.createdAt).toLocaleString('uz-UZ')}
+              </p>
+              <div className="min-w-0">
                 <p className="font-semibold text-ink-950">{log.description}</p>
                 <p className="mt-1 text-xs text-ink-500">{log.shop?.name ?? '-'}</p>
               </div>
-              <span className="w-fit rounded-md bg-ink-100 px-2 py-1 text-xs font-semibold text-ink-700">
+              <span className="w-fit rounded-md bg-ink-100 px-2 py-1 text-xs font-semibold text-ink-700 md:justify-self-end">
                 {log.action}
               </span>
-            </div>
+            </Link>
           ))}
           {dashboardQuery.data.recentAudit.length === 0 ? (
             <p className="p-4 text-sm text-ink-500">Hozircha audit yozuvlari yo'q.</p>

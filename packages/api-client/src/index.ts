@@ -4,6 +4,10 @@ export type ApiClientOptions = {
   baseUrl: string;
 };
 
+export function getNotificationsEventUrl(baseUrl: string) {
+  return `${baseUrl}/v1/platform/notifications/events`;
+}
+
 export type PlatformAuthUser = {
   id: string;
   login: string;
@@ -76,6 +80,15 @@ export type PlatformSecurityResponse = {
 export type ShopPlan = 'START' | 'BUSINESS' | 'PRO';
 export type ShopStatus = 'ACTIVE' | 'BLOCKED' | 'ARCHIVED';
 export type SubscriptionStatus = 'ACTIVE' | 'EXPIRED' | 'SUSPENDED';
+export type NotificationType = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
+export type NotificationCategory =
+  | 'SHOP'
+  | 'SUBSCRIPTION'
+  | 'SECURITY'
+  | 'SYSTEM'
+  | 'USER'
+  | 'PAYMENT';
+export type NotificationStatus = 'all' | 'unread' | 'read' | 'important' | 'archived';
 
 export type PaginatedResponse<T> = {
   items: T[];
@@ -110,6 +123,7 @@ export type PlatformShopDetail = PlatformShop & {
     role: 'OWNER' | 'MANAGER' | 'STAFF';
     status: 'ACTIVE' | 'DISABLED';
     mustChangePassword: boolean;
+    temporaryPassword: string | null;
     lastLoginAt: string | null;
   } | null;
   recentAudit: PlatformAuditLog[];
@@ -180,6 +194,41 @@ export type PlatformAuditLog = {
   actor: string;
   shop: { id: string; name: string } | null;
   description: string;
+};
+
+export type PlatformNotification = {
+  id: string;
+  type: NotificationType;
+  category: NotificationCategory;
+  title: string;
+  message: string;
+  actionUrl: string | null;
+  actionLabel: string | null;
+  isRead: boolean;
+  isImportant: boolean;
+  isArchived: boolean;
+  createdAt: string;
+  readAt: string | null;
+  archivedAt: string | null;
+  metadata: unknown;
+  shop: { id: string; name: string } | null;
+};
+
+export type ListNotificationsQuery = {
+  page?: number;
+  limit?: number;
+  type?: NotificationType;
+  category?: NotificationCategory;
+  status?: NotificationStatus;
+  q?: string;
+};
+
+export type NotificationPreference = {
+  id: string;
+  category: NotificationCategory;
+  enabled: boolean;
+  locked: boolean;
+  updatedAt: string | null;
 };
 
 export type ListPlatformAuditQuery = {
@@ -291,6 +340,15 @@ export function createApiClient(options: ApiClientOptions) {
           body: JSON.stringify(body),
         });
       },
+      changeLogin(body: {
+        login: string;
+        currentPassword: string;
+      }): Promise<PlatformProfileResponse> {
+        return createApiClient(options).request('/v1/platform/auth/change-login', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
     },
 
     platformShops: {
@@ -346,6 +404,11 @@ export function createApiClient(options: ApiClientOptions) {
           method: 'POST',
         });
       },
+      unarchive(id: string): Promise<PlatformShopDetail> {
+        return createApiClient(options).request(`/v1/platform/shops/${id}/unarchive`, {
+          method: 'POST',
+        });
+      },
     },
 
     platformDashboard: {
@@ -364,6 +427,79 @@ export function createApiClient(options: ApiClientOptions) {
       list(query: ListPlatformAuditQuery = {}): Promise<PaginatedResponse<PlatformAuditLog>> {
         return createApiClient(options).request(
           `/v1/platform/audit${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      deleteSelected(ids: string[]): Promise<{ ok: true; deleted: number }> {
+        return createApiClient(options).request('/v1/platform/audit/bulk', {
+          method: 'DELETE',
+          body: JSON.stringify({ ids }),
+        });
+      },
+      clear(): Promise<{ ok: true; deleted: number }> {
+        return createApiClient(options).request('/v1/platform/audit/clear', {
+          method: 'DELETE',
+        });
+      },
+    },
+
+    notifications: {
+      list(query: ListNotificationsQuery = {}): Promise<PaginatedResponse<PlatformNotification>> {
+        return createApiClient(options).request(
+          `/v1/platform/notifications${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      unreadCount(): Promise<{ count: number }> {
+        return createApiClient(options).request('/v1/platform/notifications/unread-count');
+      },
+      markRead(id: string): Promise<PlatformNotification> {
+        return createApiClient(options).request(`/v1/platform/notifications/${id}/read`, {
+          method: 'PATCH',
+        });
+      },
+      markUnread(id: string): Promise<PlatformNotification> {
+        return createApiClient(options).request(`/v1/platform/notifications/${id}/unread`, {
+          method: 'PATCH',
+        });
+      },
+      setImportant(id: string, isImportant?: boolean): Promise<PlatformNotification> {
+        return createApiClient(options).request(`/v1/platform/notifications/${id}/important`, {
+          method: 'PATCH',
+          body: JSON.stringify(isImportant === undefined ? {} : { isImportant }),
+        });
+      },
+      archive(id: string): Promise<PlatformNotification> {
+        return createApiClient(options).request(`/v1/platform/notifications/${id}/archive`, {
+          method: 'PATCH',
+        });
+      },
+      delete(id: string): Promise<{ ok: true }> {
+        return createApiClient(options).request(`/v1/platform/notifications/${id}`, {
+          method: 'DELETE',
+        });
+      },
+      clear(): Promise<{ ok: true; deleted: number }> {
+        return createApiClient(options).request('/v1/platform/notifications/clear', {
+          method: 'DELETE',
+        });
+      },
+      markAllRead(): Promise<{ ok: true }> {
+        return createApiClient(options).request('/v1/platform/notifications/mark-all-read', {
+          method: 'POST',
+        });
+      },
+      preferences(): Promise<{ items: NotificationPreference[] }> {
+        return createApiClient(options).request('/v1/platform/notifications/preferences');
+      },
+      updatePreference(
+        category: NotificationCategory,
+        enabled: boolean,
+      ): Promise<NotificationPreference> {
+        return createApiClient(options).request(
+          `/v1/platform/notifications/preferences/${category}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ enabled }),
+          },
         );
       },
     },

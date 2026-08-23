@@ -70,6 +70,12 @@ export const listPlatformAuditQuerySchema = z.object({
 
 export type ListPlatformAuditQuery = z.infer<typeof listPlatformAuditQuerySchema>;
 
+export const deletePlatformAuditLogsSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1, 'Kamida bitta log tanlang.').max(200),
+});
+
+export type DeletePlatformAuditLogsInput = z.infer<typeof deletePlatformAuditLogsSchema>;
+
 export const updateShopSubscriptionSchema = z.object({
   subscriptionStatus: z.enum(subscriptionStatusValues),
   subscriptionStartAt: z.string().datetime().nullable().optional(),

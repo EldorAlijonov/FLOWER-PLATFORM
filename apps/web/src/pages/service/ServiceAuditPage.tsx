@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
+import { CheckSquare, Search, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { ServiceConfirmModal } from '../../components/service/ServiceConfirmModal';
 import { ServicePagination } from '../../components/service/ServicePagination';
 import { apiClient } from '../../lib/api-client';
 
@@ -12,6 +13,8 @@ const auditActions = [
   'SHOP_BLOCKED',
   'SHOP_UNBLOCKED',
   'SHOP_ARCHIVED',
+  'SHOP_UNARCHIVED',
+  'SHOP_DELETED',
   'OWNER_PASSWORD_RESET',
   'LOGIN_SUCCESS',
   'LOGIN_FAILED',
@@ -19,24 +22,47 @@ const auditActions = [
 
 export function ServiceAuditPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const page = getPageParam(searchParams);
   const q = searchParams.get('q') ?? '';
   const action = searchParams.get('action') ?? '';
+  const shopId = searchParams.get('shopId') ?? '';
   const from = searchParams.get('from') ?? '';
   const to = searchParams.get('to') ?? '';
   const [searchValue, setSearchValue] = useState(q);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmAction, setConfirmAction] = useState<'selected' | 'clear' | null>(null);
   const auditQuery = useQuery({
-    queryKey: ['platform-audit', { page, q, action, from, to }],
+    queryKey: ['platform-audit', { page, q, action, shopId, from, to }],
     queryFn: () =>
       apiClient.platformAudit.list({
         page,
         limit: AUDIT_PAGE_SIZE,
         q: q || undefined,
         action: action || undefined,
+        shopId: shopId || undefined,
         from: from || undefined,
         to: to || undefined,
       }),
     retry: false,
+  });
+  const deleteSelectedMutation = useMutation({
+    mutationFn: (ids: string[]) => apiClient.platformAudit.deleteSelected(ids),
+    onSuccess: async () => {
+      setSelectedIds([]);
+      setConfirmAction(null);
+      await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
+      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+    },
+  });
+  const clearMutation = useMutation({
+    mutationFn: () => apiClient.platformAudit.clear(),
+    onSuccess: async () => {
+      setSelectedIds([]);
+      setConfirmAction(null);
+      await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
+      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+    },
   });
 
   useEffect(() => setSearchValue(q), [q]);
@@ -63,6 +89,13 @@ export function ServiceAuditPage() {
     total: 0,
     totalPages: 1,
   };
+  const pageIds = logs.map((log) => log.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+  const pending = deleteSelectedMutation.isPending || clearMutation.isPending;
+
+  useEffect(() => {
+    setSelectedIds((current) => current.filter((id) => pageIds.includes(id)));
+  }, [logs.map((log) => log.id).join('|')]);
 
   function setFilter(key: 'action' | 'from' | 'to', value: string) {
     const next = new URLSearchParams(searchParams);
@@ -78,11 +111,67 @@ export function ServiceAuditPage() {
     setSearchParams(next);
   }
 
+  function toggleSelected(id: string) {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  }
+
+  function toggleSelectAll() {
+    if (allPageSelected) {
+      setSelectedIds([]);
+      return;
+    }
+
+    setSelectedIds(pageIds);
+  }
+
+  function confirmCurrentAction() {
+    if (confirmAction === 'selected') {
+      deleteSelectedMutation.mutate(selectedIds);
+    }
+
+    if (confirmAction === 'clear') {
+      clearMutation.mutate();
+    }
+  }
+
   return (
     <div className="mx-auto flex h-[calc(100vh-6.5rem)] max-w-7xl flex-col gap-5">
-      <section className="shrink-0">
-        <h2 className="text-xl font-semibold text-ink-950">Faollik tarixi</h2>
-        <p className="mt-1 text-sm text-ink-500">Service Panel amallari audit loglari.</p>
+      <section className="shrink-0 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 className="text-xl font-semibold text-ink-950">Faollik tarixi</h2>
+          <p className="mt-1 text-sm text-ink-500">Service Panel amallari audit loglari.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="inline-flex h-10 items-center gap-2 rounded-md border border-ink-200 bg-[#dfe8df] px-3 text-sm font-semibold text-ink-700 hover:bg-ink-50"
+            disabled={logs.length === 0}
+            onClick={toggleSelectAll}
+            type="button"
+          >
+            <CheckSquare aria-hidden="true" size={16} />
+            {allPageSelected ? 'Tanlovni bekor qilish' : 'Barchasini tanlash'}
+          </button>
+          <button
+            className="inline-flex h-10 items-center gap-2 rounded-md border border-petal-200 bg-[#dfe8df] px-3 text-sm font-semibold text-petal-700 hover:bg-petal-50 disabled:opacity-50"
+            disabled={selectedIds.length === 0}
+            onClick={() => setConfirmAction('selected')}
+            type="button"
+          >
+            <Trash2 aria-hidden="true" size={16} />
+            Tanlanganlarni o'chirish
+          </button>
+          <button
+            className="inline-flex h-10 items-center gap-2 rounded-md bg-petal-600 px-3 text-sm font-semibold text-white hover:bg-petal-700 disabled:opacity-50"
+            disabled={pagination.total === 0}
+            onClick={() => setConfirmAction('clear')}
+            type="button"
+          >
+            <Trash2 aria-hidden="true" size={16} />
+            Tarixni tozalash
+          </button>
+        </div>
       </section>
 
       <section className="flex min-h-0 flex-1 flex-col rounded-md border border-ink-200 bg-[#dfe8df] shadow-sm">
@@ -140,6 +229,15 @@ export function ServiceAuditPage() {
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="bg-ink-50 text-xs uppercase text-ink-500">
                 <tr>
+                  <th className="w-12 px-4 py-3 font-medium">
+                    <input
+                      aria-label="Barcha audit yozuvlarini tanlash"
+                      checked={allPageSelected}
+                      className="h-4 w-4 rounded border-ink-300"
+                      onChange={toggleSelectAll}
+                      type="checkbox"
+                    />
+                  </th>
                   <th className="w-16 px-4 py-3 font-medium">No.</th>
                   <th className="px-4 py-3 font-medium">Sana</th>
                   <th className="px-4 py-3 font-medium">Actor</th>
@@ -151,6 +249,15 @@ export function ServiceAuditPage() {
               <tbody className="divide-y divide-ink-100">
                 {logs.map((log, index) => (
                   <tr className="transition hover:bg-[#f2f7f1]" key={log.id}>
+                    <td className="px-4 py-4">
+                      <input
+                        aria-label={`${log.action} audit yozuvini tanlash`}
+                        checked={selectedIds.includes(log.id)}
+                        className="h-4 w-4 rounded border-ink-300"
+                        onChange={() => toggleSelected(log.id)}
+                        type="checkbox"
+                      />
+                    </td>
                     <td className="px-4 py-4 font-medium text-ink-500">
                       {(pagination.page - 1) * AUDIT_PAGE_SIZE + index + 1}
                     </td>
@@ -180,6 +287,21 @@ export function ServiceAuditPage() {
           />
         ) : null}
       </section>
+
+      <ServiceConfirmModal
+        confirmLabel={confirmAction === 'clear' ? 'Tozalash' : "O'chirish"}
+        message={
+          confirmAction === 'clear'
+            ? "Barcha faollik tarixi o'chiriladi. Davom etasizmi?"
+            : `${selectedIds.length} ta audit yozuvi o'chiriladi. Davom etasizmi?`
+        }
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={confirmCurrentAction}
+        open={Boolean(confirmAction)}
+        pending={pending}
+        title={confirmAction === 'clear' ? 'Tarixni tozalash' : "Tanlanganlarni o'chirish"}
+        tone="danger"
+      />
     </div>
   );
 }

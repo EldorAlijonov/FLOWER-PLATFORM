@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
 import { NotificationCategory } from '@prisma/client';
@@ -57,6 +58,11 @@ export class NotificationsController {
   @Get('preferences')
   preferences(@Req() request: PlatformRequest) {
     return this.notificationsService.listPreferences(request.platformUser.id);
+  }
+
+  @Sse('events')
+  events(@Req() request: PlatformRequest) {
+    return this.notificationsService.stream(request.platformUser.id);
   }
 
   @Patch('preferences/:category')
@@ -116,6 +122,11 @@ export class NotificationsController {
   @Patch(':id/archive')
   archive(@Param('id') id: string, @Req() request: PlatformRequest) {
     return this.notificationsService.archive(request.platformUser.id, id);
+  }
+
+  @Delete('clear')
+  clear(@Req() request: PlatformRequest) {
+    return this.notificationsService.clear(request.platformUser.id);
   }
 
   @Delete(':id')

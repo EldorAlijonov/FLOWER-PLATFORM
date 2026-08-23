@@ -14,6 +14,7 @@ import {
 import { PlatformAuthGuard } from '../auth/platform-auth.guard';
 import {
   createPlatformShopSchema,
+  deletePlatformAuditLogsSchema,
   listPlatformAuditQuerySchema,
   listPlatformShopsQuerySchema,
   updateShopSubscriptionSchema,
@@ -50,6 +51,25 @@ export class PlatformAuditController {
     }
 
     return this.platformShopsService.listAuditLogs(parsed.data);
+  }
+
+  @Delete('bulk')
+  deleteSelected(@Body() body: unknown) {
+    const parsed = deletePlatformAuditLogsSchema.safeParse(body);
+
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: "Ma'lumotlarni tekshiring.",
+        errors: zodFieldErrors(parsed.error),
+      });
+    }
+
+    return this.platformShopsService.deleteAuditLogs(parsed.data.ids);
+  }
+
+  @Delete('clear')
+  clearAudit() {
+    return this.platformShopsService.clearAuditLogs();
   }
 }
 
@@ -153,5 +173,10 @@ export class PlatformShopsController {
   @Post(':id/archive')
   archiveShop(@Param('id') id: string, @Req() request: any) {
     return this.platformShopsService.archiveShop(id, request.platformUser.id);
+  }
+
+  @Post(':id/unarchive')
+  unarchiveShop(@Param('id') id: string, @Req() request: any) {
+    return this.platformShopsService.unarchiveShop(id, request.platformUser.id);
   }
 }

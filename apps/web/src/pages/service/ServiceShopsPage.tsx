@@ -5,11 +5,12 @@ import type {
   ShopStatus,
 } from '@flower-platform/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, LayoutGrid, List, MoreHorizontal, Plus, Search } from 'lucide-react';
+import { LayoutGrid, List, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ServiceCreateShopModal } from '../../components/service/ServiceCreateShopModal';
 import { ServiceConfirmModal } from '../../components/service/ServiceConfirmModal';
+import { CopyButton } from '../../components/service/CopyButton';
 import { ServicePagination } from '../../components/service/ServicePagination';
 import { ShopStatusBadge } from '../../components/service/ShopStatusBadge';
 import { apiClient } from '../../lib/api-client';
@@ -18,7 +19,9 @@ type ConfirmAction =
   | { type: 'block'; shop: PlatformShop }
   | { type: 'unblock'; shop: PlatformShop }
   | { type: 'reset'; shop: PlatformShop }
-  | { type: 'archive'; shop: PlatformShop };
+  | { type: 'archive'; shop: PlatformShop }
+  | { type: 'unarchive'; shop: PlatformShop }
+  | { type: 'delete'; shop: PlatformShop };
 
 type Notice = { tone: 'success' | 'danger'; message: string } | null;
 const SHOPS_PAGE_SIZE = 10;
@@ -112,7 +115,7 @@ export function ServiceShopsPage() {
     },
     onError: () => setNotice({ tone: 'danger', message: "Owner parolini reset qilib bo'lmadi." }),
   });
-  const deleteMutation = useMutation({
+  const archiveMutation = useMutation({
     mutationFn: (id: string) => apiClient.platformShops.archive(id),
     onSuccess: async () => {
       setNotice({ tone: 'success', message: "Do'kon arxivlandi." });
@@ -120,6 +123,25 @@ export function ServiceShopsPage() {
       await refreshLists();
     },
     onError: () => setNotice({ tone: 'danger', message: "Do'konni arxivlab bo'lmadi." }),
+  });
+  const unarchiveMutation = useMutation({
+    mutationFn: (id: string) => apiClient.platformShops.unarchive(id),
+    onSuccess: async () => {
+      setNotice({ tone: 'success', message: "Do'kon arxivdan chiqarildi." });
+      setConfirmAction(null);
+      await refreshLists();
+    },
+    onError: () =>
+      setNotice({ tone: 'danger', message: "Do'konni arxivdan chiqarib bo'lmadi." }),
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiClient.platformShops.delete(id),
+    onSuccess: async () => {
+      setNotice({ tone: 'success', message: "Do'kon o'chirildi." });
+      setConfirmAction(null);
+      await refreshLists();
+    },
+    onError: () => setNotice({ tone: 'danger', message: "Do'konni o'chirib bo'lmadi." }),
   });
 
   function openCreateModal() {
@@ -169,13 +191,17 @@ export function ServiceShopsPage() {
     if (confirmAction.type === 'block') blockMutation.mutate(confirmAction.shop.id);
     if (confirmAction.type === 'unblock') unblockMutation.mutate(confirmAction.shop.id);
     if (confirmAction.type === 'reset') resetMutation.mutate(confirmAction.shop.id);
-    if (confirmAction.type === 'archive') deleteMutation.mutate(confirmAction.shop.id);
+    if (confirmAction.type === 'archive') archiveMutation.mutate(confirmAction.shop.id);
+    if (confirmAction.type === 'unarchive') unarchiveMutation.mutate(confirmAction.shop.id);
+    if (confirmAction.type === 'delete') deleteMutation.mutate(confirmAction.shop.id);
   }
 
   const pending =
     blockMutation.isPending ||
     unblockMutation.isPending ||
     resetMutation.isPending ||
+    archiveMutation.isPending ||
+    unarchiveMutation.isPending ||
     deleteMutation.isPending;
   const shops = shopsQuery.data?.items ?? [];
   const pagination = shopsQuery.data?.pagination ?? {
@@ -344,8 +370,10 @@ export function ServiceShopsPage() {
                       <td className="px-4 py-4">
                         <ActionsDropdown
                           onBlock={() => requestAction({ type: 'block', shop })}
-                          onDelete={() => requestAction({ type: 'archive', shop })}
+                          onArchive={() => requestAction({ type: 'archive', shop })}
+                          onDelete={() => requestAction({ type: 'delete', shop })}
                           onReset={() => requestAction({ type: 'reset', shop })}
+                          onUnarchive={() => requestAction({ type: 'unarchive', shop })}
                           onToggle={() =>
                             setOpenActionsId(openActionsId === shop.id ? '' : shop.id)
                           }
@@ -402,8 +430,10 @@ export function ServiceShopsPage() {
                   <div className="flex justify-end">
                     <ActionsDropdown
                       onBlock={() => requestAction({ type: 'block', shop })}
-                      onDelete={() => requestAction({ type: 'archive', shop })}
+                      onArchive={() => requestAction({ type: 'archive', shop })}
+                      onDelete={() => requestAction({ type: 'delete', shop })}
                       onReset={() => requestAction({ type: 'reset', shop })}
+                      onUnarchive={() => requestAction({ type: 'unarchive', shop })}
                       onToggle={() => setOpenActionsId(openActionsId === shop.id ? '' : shop.id)}
                       onClose={() => setOpenActionsId('')}
                       onUnblock={() => requestAction({ type: 'unblock', shop })}
@@ -435,7 +465,7 @@ export function ServiceShopsPage() {
         open={Boolean(confirmAction)}
         pending={pending}
         title={getConfirmTitle(confirmAction)}
-        tone={confirmAction?.type === 'archive' || confirmAction?.type === 'block' ? 'danger' : confirmAction?.type === 'unblock' ? 'success' : 'warning'}
+        tone={confirmAction?.type === 'archive' || confirmAction?.type === 'delete' || confirmAction?.type === 'block' ? 'danger' : confirmAction?.type === 'unblock' || confirmAction?.type === 'unarchive' ? 'success' : 'warning'}
       />
       {temporaryPassword ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6">
@@ -456,16 +486,13 @@ export function ServiceShopsPage() {
               </p>
             </div>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-ink-200 px-3 text-sm font-semibold text-ink-700 hover:bg-ink-50"
-                onClick={() =>
-                  void navigator.clipboard?.writeText(temporaryPassword.temporaryPassword)
-                }
-                type="button"
-              >
-                <Copy aria-hidden="true" size={16} />
-                Nusxalash
-              </button>
+              <CopyButton
+                successMessage="Login va bir martalik parol nusxalandi."
+                text={formatTemporaryPasswordCopy(
+                  temporaryPassword.ownerLogin,
+                  temporaryPassword.temporaryPassword,
+                )}
+              />
               <button
                 className="h-10 rounded-md bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800"
                 onClick={() => setTemporaryPassword(null)}
@@ -523,6 +550,8 @@ function ActionsDropdown({
   onBlock,
   onUnblock,
   onReset,
+  onArchive,
+  onUnarchive,
   onDelete,
 }: {
   shop: PlatformShop;
@@ -532,6 +561,8 @@ function ActionsDropdown({
   onBlock: () => void;
   onUnblock: () => void;
   onReset: () => void;
+  onArchive: () => void;
+  onUnarchive: () => void;
   onDelete: () => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -628,13 +659,29 @@ function ActionsDropdown({
               </button>
               <button
                 className="block w-full rounded px-3 py-2 text-left font-medium text-petal-700 hover:bg-petal-50"
-                onClick={onDelete}
+                onClick={onArchive}
                 type="button"
               >
                 Arxivlash
               </button>
             </>
           ) : null}
+          {shop.status === 'ARCHIVED' ? (
+            <button
+              className="block w-full rounded px-3 py-2 text-left font-medium text-brand-700 hover:bg-brand-50"
+              onClick={onUnarchive}
+              type="button"
+            >
+              Arxivdan chiqarish
+            </button>
+          ) : null}
+          <button
+            className="block w-full rounded px-3 py-2 text-left font-medium text-petal-700 hover:bg-petal-50"
+            onClick={onDelete}
+            type="button"
+          >
+            O'chirish
+          </button>
         </div>
       ) : null}
     </div>
@@ -663,11 +710,17 @@ function useStateSecret() {
   return [value, setValue] as const;
 }
 
+function formatTemporaryPasswordCopy(login: string, temporaryPassword: string) {
+  return `Login: ${login}\nBirmartalik parol: ${temporaryPassword}`;
+}
+
 function getConfirmTitle(action: ConfirmAction | null) {
   if (!action) return 'Amalni tasdiqlang';
   if (action.type === 'block') return "Do'konni bloklash";
   if (action.type === 'unblock') return "Do'konni blokdan chiqarish";
   if (action.type === 'reset') return 'Owner parolini reset qilish';
+  if (action.type === 'unarchive') return "Do'konni arxivdan chiqarish";
+  if (action.type === 'delete') return "Do'konni o'chirish";
   return "Do'konni arxivlash";
 }
 
@@ -677,6 +730,10 @@ function getConfirmMessage(action: ConfirmAction | null) {
   if (action.type === 'unblock') return `${action.shop.name} yana faol holatga o'tkaziladi.`;
   if (action.type === 'reset')
     return `${action.shop.name} owneri uchun yangi bir martalik parol yaratiladi. Eski sessiyalar bekor qilinadi.`;
+  if (action.type === 'unarchive')
+    return `${action.shop.name} arxivdan chiqarilib, faol holatga qaytariladi.`;
+  if (action.type === 'delete')
+    return `${action.shop.name} butunlay o'chiriladi. Owner account, faol sessiyalar va do'kon ma'lumotlari qaytarib bo'lmaydigan tarzda o'chadi.`;
   return `${action.shop.name} arxivlanadi. Do'kon ro'yxatda yashiriladi va faol sessiyalar bekor qilinadi.`;
 }
 
@@ -685,6 +742,8 @@ function getConfirmLabel(action: ConfirmAction | null) {
   if (action.type === 'block') return 'Bloklash';
   if (action.type === 'unblock') return 'Blokdan chiqarish';
   if (action.type === 'reset') return 'Reset qilish';
+  if (action.type === 'unarchive') return 'Arxivdan chiqarish';
+  if (action.type === 'delete') return "O'chirish";
   return 'Arxivlash';
 }
 

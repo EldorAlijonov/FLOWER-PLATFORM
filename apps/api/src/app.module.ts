@@ -4,6 +4,7 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { CrmAdminModule } from './crm-admin/crm-admin.module';
 import { PrismaModule } from './database/prisma.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PlatformShopsModule } from './platform-shops/platform-shops.module';
 
 @Module({
@@ -13,6 +14,7 @@ import { PlatformShopsModule } from './platform-shops/platform-shops.module';
     }),
     AuthModule,
     CrmAdminModule,
+    NotificationsModule,
     PlatformShopsModule,
     PrismaModule,
   ],

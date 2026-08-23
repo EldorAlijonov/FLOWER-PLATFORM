@@ -118,6 +118,7 @@ model User {
   fullName     String        @map("full_name")
   login        String        @unique
   passwordHash String        @map("password_hash")
+  temporaryPassword String?  @map("temporary_password")
   mustChangePassword Boolean @default(false) @map("must_change_password")
   role         UserRole      @default(STAFF)
   status       UserStatus    @default(ACTIVE)

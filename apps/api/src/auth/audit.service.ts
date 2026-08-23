@@ -4,7 +4,12 @@ import { PrismaService } from '../database/prisma.service';
 
 type AuthAuditInput = {
   action:
-    'LOGIN_SUCCESS' | 'LOGIN_FAILED' | 'LOGOUT' | 'USER_BLOCKED_LOGIN_ATTEMPT' | 'PASSWORD_CHANGED';
+    | 'LOGIN_SUCCESS'
+    | 'LOGIN_FAILED'
+    | 'LOGOUT'
+    | 'USER_BLOCKED_LOGIN_ATTEMPT'
+    | 'PASSWORD_CHANGED'
+    | 'PLATFORM_LOGIN_CHANGED';
   entity: 'PLATFORM_AUTH' | 'SHOP_AUTH';
   shopId?: string;
   userId?: string;

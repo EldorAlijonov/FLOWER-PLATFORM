@@ -19,6 +19,19 @@ const platformPasswordChangeSchema = z
     message: 'Parollar bir-biriga mos emas.',
   });
 
+const platformLoginChangeSchema = z.object({
+  login: z
+    .string()
+    .trim()
+    .min(1, 'Yangi loginni kiriting.')
+    .max(64, 'Login 64 belgidan oshmasin.')
+    .regex(
+      /^[a-zA-Z0-9._-]+$/,
+      "Login faqat harf, raqam, nuqta, tire va pastki chiziqdan iborat bo'lsin.",
+    ),
+  currentPassword: z.string().min(1, 'Hozirgi parolni kiriting.').max(256),
+});
+
 @Controller('v1/platform/auth')
 export class PlatformAuthController {
   constructor(private readonly authService: AuthService) {}
@@ -66,6 +79,29 @@ export class PlatformAuthController {
       parsed.data.currentPassword,
       parsed.data.newPassword,
       token,
+    );
+  }
+
+  @Post('change-login')
+  @UseGuards(PlatformAuthGuard)
+  changeLogin(@Body() body: unknown, @Req() request: any) {
+    const parsed = platformLoginChangeSchema.safeParse(body);
+
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: "Ma'lumotlarni tekshiring.",
+        errors: Object.fromEntries(
+          Object.entries(parsed.error.flatten().fieldErrors)
+            .filter(([, messages]) => messages?.[0])
+            .map(([field, messages]) => [field, messages?.[0]]),
+        ),
+      });
+    }
+
+    return this.authService.changePlatformLogin(
+      request.platformUser.id,
+      parsed.data.login,
+      parsed.data.currentPassword,
     );
   }
 }

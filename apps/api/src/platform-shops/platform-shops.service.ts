@@ -3,6 +3,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '@prisma/client';
 import { PasswordService } from '../auth/password.service';
 import { PrismaService } from '../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import type {
   CreatePlatformShopInput,
   ListPlatformAuditQuery,
@@ -16,6 +17,7 @@ export class PlatformShopsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwordService: PasswordService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async getDashboard() {
@@ -93,6 +95,20 @@ export class PlatformShopsService {
     };
   }
 
+  async deleteAuditLogs(ids: string[]) {
+    const result = await this.prisma.auditLog.deleteMany({
+      where: { id: { in: ids } },
+    });
+
+    return { ok: true, deleted: result.count };
+  }
+
+  async clearAuditLogs() {
+    const result = await this.prisma.auditLog.deleteMany();
+
+    return { ok: true, deleted: result.count };
+  }
+
   async listPlans() {
     const [planGroups, subscriptionGroups] = await Promise.all([
       this.prisma.shop.groupBy({
@@ -168,6 +184,7 @@ export class PlatformShopsService {
             role: true,
             lastLoginAt: true,
             mustChangePassword: true,
+            temporaryPassword: true,
           },
         },
         auditLogs: {
@@ -191,6 +208,7 @@ export class PlatformShopsService {
         ? {
             ...owner,
             lastLoginAt: owner.lastLoginAt?.toISOString() ?? null,
+            temporaryPassword: owner.mustChangePassword ? owner.temporaryPassword : null,
           }
         : null,
       recentAudit: shop.auditLogs.map((log) => this.serializeAuditLog(log)),
@@ -223,6 +241,7 @@ export class PlatformShopsService {
             fullName: input.ownerName,
             login,
             passwordHash,
+            temporaryPassword,
             mustChangePassword: true,
             role: 'OWNER',
             status: 'ACTIVE',
@@ -239,6 +258,7 @@ export class PlatformShopsService {
 
         return { shop, owner };
       });
+      await this.notifyShopCreated(result.shop.id, result.shop.name);
 
       return {
         shop: this.serializeShop(result.shop),
@@ -285,6 +305,8 @@ export class PlatformShopsService {
       return updated;
     });
 
+    await this.notifyShopUpdated(shop.id, shop.name);
+
     return this.serializeShop(shop);
   }
 
@@ -319,6 +341,13 @@ export class PlatformShopsService {
       return shop;
     });
 
+    await this.notifySubscriptionUpdated(
+      updated.id,
+      updated.name,
+      updated.subscriptionStatus,
+      updated.subscriptionEndAt,
+    );
+
     return this.serializeShop(updated);
   }
 
@@ -339,6 +368,8 @@ export class PlatformShopsService {
       });
     });
 
+    await this.notifyShopBlocked(id, shop.name);
+
     return this.getShop(id);
   }
 
@@ -355,6 +386,8 @@ export class PlatformShopsService {
       });
     });
 
+    await this.notifyShopUnblocked(id, shop.name);
+
     return this.getShop(id);
   }
 
@@ -367,7 +400,7 @@ export class PlatformShopsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: owner.id },
-        data: { passwordHash, mustChangePassword: true },
+        data: { passwordHash, temporaryPassword, mustChangePassword: true },
       });
       await tx.authSession.updateMany({
         where: { userId: owner.id, scope: 'SHOP', status: 'ACTIVE' },
@@ -380,6 +413,8 @@ export class PlatformShopsService {
         metadata: { shopName: shop.name, ownerUserId: owner.id, ownerLogin: owner.login },
       });
     });
+
+    await this.notifyOwnerPasswordReset(id, shop.name);
 
     return {
       shopId: id,
@@ -414,11 +449,64 @@ export class PlatformShopsService {
       });
     });
 
+    await this.notifyShopArchived(id, shop.name);
+
     return { ok: true };
   }
 
+  async unarchiveShop(id: string, platformUserId: string) {
+    const shop = await this.ensureShopExists(id);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.shop.update({ where: { id }, data: { status: 'ACTIVE' } });
+      await this.recordAudit(tx, {
+        action: 'SHOP_UNARCHIVED',
+        shopId: id,
+        platformUserId,
+        metadata: { shopName: shop.name },
+      });
+    });
+
+    await this.notifyShopUnarchived(id, shop.name);
+
+    return this.getShop(id);
+  }
+
   async deleteShop(id: string, platformUserId: string) {
-    return this.archiveShop(id, platformUserId);
+    const shop = await this.ensureShopExists(id);
+
+    await this.prisma.$transaction(async (tx) => {
+      const users = await tx.user.findMany({
+        where: { shopId: id },
+        select: { id: true },
+      });
+      const userIds = users.map((user) => user.id);
+
+      if (userIds.length > 0) {
+        await tx.authSession.deleteMany({
+          where: { userId: { in: userIds } },
+        });
+        await tx.auditLog.updateMany({
+          where: { userId: { in: userIds } },
+          data: { userId: null },
+        });
+        await tx.user.deleteMany({
+          where: { id: { in: userIds } },
+        });
+      }
+
+      await this.recordAudit(tx, {
+        action: 'SHOP_DELETED',
+        shopId: id,
+        platformUserId,
+        metadata: { shopName: shop.name },
+      });
+      await tx.shop.delete({ where: { id } });
+    });
+
+    await this.notifyShopDeleted(shop.name);
+
+    return { ok: true };
   }
 
   private async assertLoginAvailable(login: string) {
@@ -644,6 +732,139 @@ export class PlatformShopsService {
     });
   }
 
+  private async notifyShopCreated(shopId: string, shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'SUCCESS',
+      category: 'SHOP',
+      title: "Yangi do'kon yaratildi",
+      message: `${shopName} platformaga qo'shildi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      metadata: { event: 'SHOP_CREATED' },
+    });
+  }
+
+  private async notifyShopUpdated(shopId: string, shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'INFO',
+      category: 'SHOP',
+      title: "Do'kon ma'lumotlari yangilandi",
+      message: `${shopName} ma'lumotlari yangilandi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      metadata: { event: 'SHOP_UPDATED' },
+    });
+  }
+
+  private async notifyShopBlocked(shopId: string, shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'WARNING',
+      category: 'SHOP',
+      title: "Do'kon bloklandi",
+      message: `${shopName} vaqtincha bloklandi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      isImportant: true,
+      metadata: { event: 'SHOP_BLOCKED' },
+    });
+  }
+
+  private async notifyShopUnblocked(shopId: string, shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'SUCCESS',
+      category: 'SHOP',
+      title: "Do'kon blokdan chiqarildi",
+      message: `${shopName} yana faol holatga o'tkazildi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      metadata: { event: 'SHOP_UNBLOCKED' },
+    });
+  }
+
+  private async notifyOwnerPasswordReset(shopId: string, shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'WARNING',
+      category: 'SECURITY',
+      title: 'Owner paroli reset qilindi',
+      message: `${shopName} owneri uchun yangi bir martalik parol yaratildi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      isImportant: true,
+      metadata: { event: 'OWNER_PASSWORD_RESET' },
+    });
+  }
+
+  private async notifyShopArchived(shopId: string, shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'WARNING',
+      category: 'SHOP',
+      title: "Do'kon arxivlandi",
+      message: `${shopName} arxivga o'tkazildi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      metadata: { event: 'SHOP_ARCHIVED' },
+    });
+  }
+
+  private async notifyShopUnarchived(shopId: string, shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'SUCCESS',
+      category: 'SHOP',
+      title: "Do'kon arxivdan chiqarildi",
+      message: `${shopName} yana faol ro'yxatga qaytarildi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      metadata: { event: 'SHOP_UNARCHIVED' },
+    });
+  }
+
+  private async notifyShopDeleted(shopName: string) {
+    await this.notifications.createForPlatformAdmins({
+      type: 'ERROR',
+      category: 'SHOP',
+      title: "Do'kon o'chirildi",
+      message: `${shopName} platformadan o'chirildi.`,
+      actionUrl: '/service/shops',
+      actionLabel: "Ro'yxat",
+      isImportant: true,
+      metadata: { event: 'SHOP_DELETED' },
+    });
+  }
+
+  private async notifySubscriptionUpdated(
+    shopId: string,
+    shopName: string,
+    subscriptionStatus: string,
+    subscriptionEndAt?: Date | null,
+  ) {
+    const expired = subscriptionStatus === 'EXPIRED';
+
+    await this.notifications.createForPlatformAdmins({
+      type: expired ? 'ERROR' : 'INFO',
+      category: 'SUBSCRIPTION',
+      title: expired ? 'Obuna muddati tugadi' : 'Obuna holati yangilandi',
+      message: expired
+        ? `${shopName} obuna muddati tugadi.`
+        : `${shopName} obuna holati ${subscriptionStatus} ga yangilandi.`,
+      shopId,
+      actionUrl: `/service/shops/${shopId}`,
+      actionLabel: "Ko'rish",
+      isImportant: expired,
+      metadata: {
+        event: expired ? 'SUBSCRIPTION_EXPIRED' : 'SHOP_SUBSCRIPTION_UPDATED',
+        subscriptionStatus,
+        subscriptionEndAt: subscriptionEndAt?.toISOString() ?? null,
+      },
+    });
+  }
+
   private auditDescription(action: string, metadata: unknown) {
     const data =
       metadata && typeof metadata === 'object' ? (metadata as Record<string, unknown>) : {};
@@ -655,6 +876,8 @@ export class PlatformShopsService {
     if (action === 'SHOP_UNBLOCKED') return `${shopName} blokdan chiqarildi.`;
     if (action === 'OWNER_PASSWORD_RESET') return `${shopName} owner paroli reset qilindi.`;
     if (action === 'SHOP_ARCHIVED') return `${shopName} arxivlandi.`;
+    if (action === 'SHOP_UNARCHIVED') return `${shopName} arxivdan chiqarildi.`;
+    if (action === 'SHOP_DELETED') return `${shopName} o'chirildi.`;
     if (action === 'SHOP_SUBSCRIPTION_UPDATED')
       return `${shopName} obuna holati yangilandi.`;
 

@@ -1,5 +1,5 @@
-import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { AuthSessionScope } from '@prisma/client';
+import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { AuthSessionScope, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { authMessages, sessionDurationMs } from './auth.constants';
 import { AuditService } from './audit.service';
@@ -91,6 +91,11 @@ export class AuthService {
           entity: 'PLATFORM_AUTH',
           platformUserId: platformUser.id,
           metadata: { login, ip, reason: 'invalid_password' },
+        });
+        await this.createSecurityNotification(platformUser.id, {
+          title: 'Platform login muvaffaqiyatsiz',
+          message: `${login} accounti uchun noto'g'ri parol bilan kirishga urinish bo'ldi.`,
+          metadata: { event: 'PLATFORM_LOGIN_FAILED', login, ip },
         });
         throw new UnauthorizedException({ errors: { password: "Parol noto'g'ri." } });
       }
@@ -567,8 +572,92 @@ export class AuthService {
         },
       });
     });
+    await this.createSecurityNotification(platformUserId, {
+      title: "Platform paroli o'zgartirildi",
+      message: `${platformUser.login} accounti paroli yangilandi.`,
+      actionUrl: '/service/settings',
+      actionLabel: 'Sozlamalar',
+      metadata: { event: 'PLATFORM_PASSWORD_CHANGED', login: platformUser.login },
+    });
 
     return { ok: true };
+  }
+
+  async changePlatformLogin(
+    platformUserId: string,
+    nextLogin: string,
+    currentPassword: string,
+  ) {
+    const normalizedLogin = nextLogin.trim();
+    const platformUser = await this.prisma.platformUser.findUnique({
+      where: { id: platformUserId },
+      select: { id: true, login: true, passwordHash: true, role: true },
+    });
+
+    if (!platformUser) {
+      throw new UnauthorizedException(authMessages.unauthorized);
+    }
+
+    if (!(await this.passwordService.verify(currentPassword, platformUser.passwordHash))) {
+      throw new ForbiddenException({ errors: { currentPassword: "Hozirgi parol noto'g'ri." } });
+    }
+
+    if (normalizedLogin === platformUser.login) {
+      return {
+        user: {
+          id: platformUser.id,
+          login: platformUser.login,
+          role: platformUser.role,
+          accountType: 'PLATFORM' as const,
+        },
+      };
+    }
+
+    const [existingPlatformUser, existingShopUser] = await Promise.all([
+      this.prisma.platformUser.findUnique({
+        where: { login: normalizedLogin },
+        select: { id: true },
+      }),
+      this.prisma.user.findUnique({
+        where: { login: normalizedLogin },
+        select: { id: true },
+      }),
+    ]);
+
+    if (existingPlatformUser || existingShopUser) {
+      throw new ConflictException({ errors: { login: 'Bu login allaqachon band.' } });
+    }
+
+    const updated = await this.prisma.platformUser.update({
+      where: { id: platformUserId },
+      data: { login: normalizedLogin },
+      select: { id: true, login: true, role: true },
+    });
+
+    await this.audit.record({
+      action: 'PLATFORM_LOGIN_CHANGED',
+      entity: 'PLATFORM_AUTH',
+      platformUserId,
+      metadata: { oldLogin: platformUser.login, newLogin: normalizedLogin },
+    });
+    await this.createSecurityNotification(platformUserId, {
+      title: "Platform logini o'zgartirildi",
+      message: `${platformUser.login} login ${normalizedLogin} ga almashtirildi.`,
+      actionUrl: '/service/settings',
+      actionLabel: 'Sozlamalar',
+      metadata: {
+        event: 'PLATFORM_LOGIN_CHANGED',
+        oldLogin: platformUser.login,
+        newLogin: normalizedLogin,
+      },
+    });
+
+    return {
+      user: {
+        ...updated,
+        accountType: 'PLATFORM' as const,
+      },
+    };
   }
 
   async changeShopPassword(userId: string, newPassword: string) {
@@ -595,6 +684,7 @@ export class AuthService {
       where: { id: user.id },
       data: {
         passwordHash: await this.passwordService.hash(newPassword),
+        temporaryPassword: null,
         mustChangePassword: false,
       },
     });
@@ -663,5 +753,32 @@ export class AuthService {
     }
 
     return ['orders.read'];
+  }
+
+  private async createSecurityNotification(
+    platformUserId: string,
+    input: {
+      title: string;
+      message: string;
+      actionUrl?: string;
+      actionLabel?: string;
+      metadata?: Record<string, unknown>;
+    },
+  ) {
+    await this.prisma.notification
+      .create({
+        data: {
+          platformUserId,
+          type: 'WARNING',
+          category: 'SECURITY',
+          title: input.title,
+          message: input.message,
+          actionUrl: input.actionUrl,
+          actionLabel: input.actionLabel,
+          isImportant: true,
+          metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+        },
+      })
+      .catch(() => undefined);
   }
 }

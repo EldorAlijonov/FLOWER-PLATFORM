@@ -4,10 +4,10 @@ import type {
   ShopPlan,
 } from '@flower-platform/api-client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Copy } from 'lucide-react';
 import { FormEvent, Ref, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../lib/api-client';
+import { CopyButton } from './CopyButton';
 
 type FieldErrors = Partial<Record<keyof CreatePlatformShopBody, string>>;
 
@@ -106,14 +106,12 @@ export function ServiceCreateShopForm({ firstInputRef, onSuccess }: ServiceCreat
               </p>
             </div>
           </div>
-          <button
-            className="mt-4 inline-flex h-10 items-center gap-2 rounded-md border border-ink-200 px-3 text-sm font-semibold text-ink-700 hover:bg-ink-50"
-            onClick={() => void navigator.clipboard?.writeText(created.temporaryPassword)}
-            type="button"
-          >
-            <Copy aria-hidden="true" size={16} />
-            Nusxalash
-          </button>
+          <div className="mt-4">
+            <CopyButton
+              successMessage="Login va bir martalik parol nusxalandi."
+              text={formatTemporaryPasswordCopy(created.owner.login, created.temporaryPassword)}
+            />
+          </div>
         </div>
         <div className="flex justify-end">
           <button
@@ -241,6 +239,10 @@ function Field({ label, name, value, onChange, error, type = 'text', inputRef }:
       {error ? <p className="mt-2 text-sm text-petal-700">{error}</p> : null}
     </div>
   );
+}
+
+function formatTemporaryPasswordCopy(login: string, temporaryPassword: string) {
+  return `Login: ${login}\nBirmartalik parol: ${temporaryPassword}`;
 }
 
 function validateCreateShopForm(values: CreatePlatformShopBody): FieldErrors {

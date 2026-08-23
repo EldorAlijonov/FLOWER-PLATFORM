@@ -4,6 +4,8 @@ import { LoginPage } from '../pages/login-page';
 import { ServiceAuditPage } from '../pages/service/ServiceAuditPage';
 import { ServiceCreateShopPage } from '../pages/service/ServiceCreateShopPage';
 import { ServiceDashboardPage } from '../pages/service/ServiceDashboardPage';
+import { ServiceNotificationSettingsPage } from '../pages/service/ServiceNotificationSettingsPage';
+import { ServiceNotificationsPage } from '../pages/service/ServiceNotificationsPage';
 import { ServicePlansPage } from '../pages/service/ServicePlansPage';
 import { ServiceSettingsPage } from '../pages/service/ServiceSettingsPage';
 import { ServiceShopDetailPage } from '../pages/service/ServiceShopDetailPage';
@@ -50,6 +52,14 @@ export const router = createBrowserRouter([
       {
         path: 'plans',
         element: <ServicePlansPage />,
+      },
+      {
+        path: 'notifications',
+        element: <ServiceNotificationsPage />,
+      },
+      {
+        path: 'notifications/settings',
+        element: <ServiceNotificationSettingsPage />,
       },
       {
         path: 'audit',

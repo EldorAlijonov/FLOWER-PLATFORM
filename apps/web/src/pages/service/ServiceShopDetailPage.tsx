@@ -5,15 +5,16 @@ import type {
   UpdateShopSubscriptionBody,
 } from '@flower-platform/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Copy, Trash2 } from 'lucide-react';
+import { ArrowLeft, Trash2 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ServiceConfirmModal } from '../../components/service/ServiceConfirmModal';
+import { CopyButton } from '../../components/service/CopyButton';
 import { ShopStatusBadge } from '../../components/service/ShopStatusBadge';
 import { apiClient } from '../../lib/api-client';
 
 type FieldErrors = Partial<Record<keyof UpdatePlatformShopBody, string>>;
-type ConfirmAction = 'block' | 'unblock' | 'reset' | 'archive' | null;
+type ConfirmAction = 'block' | 'unblock' | 'reset' | 'archive' | 'unarchive' | 'delete' | null;
 type Notice = { tone: 'success' | 'danger'; message: string } | null;
 
 export function ServiceShopDetailPage() {
@@ -111,7 +112,7 @@ export function ServiceShopDetailPage() {
     },
     onError: () => setNotice({ tone: 'danger', message: "Owner parolini reset qilib bo'lmadi." }),
   });
-  const deleteMutation = useMutation({
+  const archiveMutation = useMutation({
     mutationFn: () => apiClient.platformShops.archive(id as string),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['platform-shops'] });
@@ -120,6 +121,26 @@ export function ServiceShopDetailPage() {
       navigate('/service/shops', { replace: true });
     },
     onError: () => setNotice({ tone: 'danger', message: "Do'konni arxivlab bo'lmadi." }),
+  });
+  const unarchiveMutation = useMutation({
+    mutationFn: () => apiClient.platformShops.unarchive(id as string),
+    onSuccess: async () => {
+      setNotice({ tone: 'success', message: "Do'kon arxivdan chiqarildi." });
+      setConfirmAction(null);
+      await invalidate();
+    },
+    onError: () =>
+      setNotice({ tone: 'danger', message: "Do'konni arxivdan chiqarib bo'lmadi." }),
+  });
+  const deleteMutation = useMutation({
+    mutationFn: () => apiClient.platformShops.delete(id as string),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['platform-shops'] });
+      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
+      navigate('/service/shops', { replace: true });
+    },
+    onError: () => setNotice({ tone: 'danger', message: "Do'konni o'chirib bo'lmadi." }),
   });
 
   if (!id) return <Navigate replace to="/service/shops" />;
@@ -154,13 +175,17 @@ export function ServiceShopDetailPage() {
     if (confirmAction === 'block') blockMutation.mutate();
     if (confirmAction === 'unblock') unblockMutation.mutate();
     if (confirmAction === 'reset') resetMutation.mutate();
-    if (confirmAction === 'archive') deleteMutation.mutate();
+    if (confirmAction === 'archive') archiveMutation.mutate();
+    if (confirmAction === 'unarchive') unarchiveMutation.mutate();
+    if (confirmAction === 'delete') deleteMutation.mutate();
   }
 
   const pending =
     blockMutation.isPending ||
     unblockMutation.isPending ||
     resetMutation.isPending ||
+    archiveMutation.isPending ||
+    unarchiveMutation.isPending ||
     deleteMutation.isPending;
 
   return (
@@ -184,6 +209,12 @@ export function ServiceShopDetailPage() {
 
       <section className="grid gap-4 md:grid-cols-2">
         <InfoCard label="Owner login" value={shop.owner?.login ?? '-'} />
+        {shop.owner?.temporaryPassword ? (
+          <TemporaryPasswordCard
+            login={shop.owner.login}
+            temporaryPassword={shop.owner.temporaryPassword}
+          />
+        ) : null}
         <InfoCard
           label="Oxirgi owner login"
           value={
@@ -358,7 +389,24 @@ export function ServiceShopDetailPage() {
                 <Trash2 aria-hidden="true" size={16} />
                 Do'konni arxivlash
               </button>
+              <button
+                className="inline-flex h-10 items-center gap-2 rounded-md border border-petal-200 px-4 text-sm font-semibold text-petal-700 hover:bg-petal-50"
+                onClick={() => setConfirmAction('delete')}
+                type="button"
+              >
+                <Trash2 aria-hidden="true" size={16} />
+                Do'konni o'chirish
+              </button>
             </>
+          ) : null}
+          {shop.status === 'ARCHIVED' ? (
+            <button
+              className="h-10 rounded-md border border-brand-200 px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+              onClick={() => setConfirmAction('unarchive')}
+              type="button"
+            >
+              Arxivdan chiqarish
+            </button>
           ) : null}
         </div>
       </section>
@@ -389,7 +437,7 @@ export function ServiceShopDetailPage() {
         open={Boolean(confirmAction)}
         pending={pending}
         title={getConfirmTitle(confirmAction)}
-        tone={confirmAction === 'archive' || confirmAction === 'block' ? 'danger' : confirmAction === 'unblock' ? 'success' : 'warning'}
+        tone={confirmAction === 'archive' || confirmAction === 'delete' || confirmAction === 'block' ? 'danger' : confirmAction === 'unblock' || confirmAction === 'unarchive' ? 'success' : 'warning'}
       />
 
       {temporaryPassword ? (
@@ -409,16 +457,13 @@ export function ServiceShopDetailPage() {
               <p className="font-semibold tracking-wide">{temporaryPassword.temporaryPassword}</p>
             </div>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-ink-200 px-3 text-sm font-semibold text-ink-700 hover:bg-ink-50"
-                onClick={() =>
-                  void navigator.clipboard?.writeText(temporaryPassword.temporaryPassword)
-                }
-                type="button"
-              >
-                <Copy aria-hidden="true" size={16} />
-                Nusxalash
-              </button>
+              <CopyButton
+                successMessage="Login va bir martalik parol nusxalandi."
+                text={formatTemporaryPasswordCopy(
+                  temporaryPassword.ownerLogin,
+                  temporaryPassword.temporaryPassword,
+                )}
+              />
               <button
                 className="h-10 rounded-md bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800"
                 onClick={() => setTemporaryPassword(null)}
@@ -439,6 +484,35 @@ function InfoCard({ label, value }: { label: string; value: string }) {
     <article className="rounded-md border border-ink-200 bg-[#dfe8df] p-4 shadow-sm">
       <p className="text-sm text-ink-500">{label}</p>
       <p className="mt-2 font-semibold text-ink-950">{value}</p>
+    </article>
+  );
+}
+
+function TemporaryPasswordCard({
+  login,
+  temporaryPassword,
+}: {
+  login: string;
+  temporaryPassword: string;
+}) {
+  return (
+    <article className="rounded-md border border-sun-100 bg-sun-50 p-4 shadow-sm">
+      <p className="text-sm font-semibold text-sun-700">Ishlatilmagan bir martalik parol</p>
+      <p className="mt-2 text-sm text-ink-600">
+        Owner hali parolni almashtirmagan. Parol ishlatilgach bu joydan avtomatik yo'qoladi.
+      </p>
+      <div className="mt-3 rounded-md bg-white/70 p-3 text-sm">
+        <p className="text-ink-500">Login</p>
+        <p className="font-semibold text-ink-950">{login}</p>
+        <p className="mt-2 text-ink-500">Birmartalik parol</p>
+        <p className="font-semibold tracking-wide text-ink-950">{temporaryPassword}</p>
+      </div>
+      <div className="mt-3">
+        <CopyButton
+          successMessage="Login va bir martalik parol nusxalandi."
+          text={formatTemporaryPasswordCopy(login, temporaryPassword)}
+        />
+      </div>
     </article>
   );
 }
@@ -478,6 +552,10 @@ function fromDateInputValue(value: string | null | undefined) {
   return value ? new Date(`${value}T00:00:00.000Z`).toISOString() : null;
 }
 
+function formatTemporaryPasswordCopy(login: string, temporaryPassword: string) {
+  return `Login: ${login}\nBirmartalik parol: ${temporaryPassword}`;
+}
+
 function validateEditForm(values: UpdatePlatformShopBody): FieldErrors {
   const errors: FieldErrors = {};
   if (!values.name?.trim()) errors.name = "Do'kon nomini kiriting.";
@@ -499,6 +577,8 @@ function getConfirmTitle(action: ConfirmAction) {
   if (action === 'unblock') return "Do'konni blokdan chiqarish";
   if (action === 'reset') return 'Owner parolini reset qilish';
   if (action === 'archive') return "Do'konni arxivlash";
+  if (action === 'unarchive') return "Do'konni arxivdan chiqarish";
+  if (action === 'delete') return "Do'konni o'chirish";
   return 'Amalni tasdiqlang';
 }
 
@@ -509,6 +589,10 @@ function getConfirmMessage(action: ConfirmAction, shopName: string) {
     return `${shopName} owneri uchun yangi bir martalik parol yaratiladi. Eski sessiyalar bekor qilinadi.`;
   if (action === 'archive')
     return `${shopName} arxivlanadi. Do'kon ro'yxatda yashiriladi va faol sessiyalar bekor qilinadi.`;
+  if (action === 'unarchive')
+    return `${shopName} arxivdan chiqarilib, faol holatga qaytariladi.`;
+  if (action === 'delete')
+    return `${shopName} butunlay o'chiriladi. Owner account, faol sessiyalar va do'kon ma'lumotlari qaytarib bo'lmaydigan tarzda o'chadi.`;
   return 'Davom etishni tasdiqlaysizmi?';
 }
 
@@ -517,6 +601,8 @@ function getConfirmLabel(action: ConfirmAction) {
   if (action === 'unblock') return 'Blokdan chiqarish';
   if (action === 'reset') return 'Reset qilish';
   if (action === 'archive') return 'Arxivlash';
+  if (action === 'unarchive') return 'Arxivdan chiqarish';
+  if (action === 'delete') return "O'chirish";
   return 'Tasdiqlash';
 }
 

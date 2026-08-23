@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationCategory, NotificationType, Prisma } from '@prisma/client';
+import { Observable } from 'rxjs';
 import { PrismaService } from '../database/prisma.service';
 import type { ListNotificationsQuery } from './notifications.dto';
 
@@ -31,7 +32,28 @@ const preferenceCategories: NotificationCategory[] = [
 
 @Injectable()
 export class NotificationsService {
+  private readonly listeners = new Map<string, Set<(notification: unknown) => void>>();
+
   constructor(private readonly prisma: PrismaService) {}
+
+  stream(platformUserId: string) {
+    return new Observable<{ type: string; data: unknown }>((subscriber) => {
+      const emit = (notification: unknown) => {
+        subscriber.next({ type: 'notification', data: notification });
+      };
+      const listeners = this.listeners.get(platformUserId) ?? new Set();
+      listeners.add(emit);
+      this.listeners.set(platformUserId, listeners);
+      subscriber.next({ type: 'connected', data: { ok: true } });
+
+      return () => {
+        listeners.delete(emit);
+        if (listeners.size === 0) {
+          this.listeners.delete(platformUserId);
+        }
+      };
+    });
+  }
 
   async list(platformUserId: string, query: ListNotificationsQuery) {
     const where = this.listWhere(platformUserId, query);
@@ -98,6 +120,11 @@ export class NotificationsService {
     await this.findOwned(platformUserId, id);
     await this.prisma.notification.delete({ where: { id } });
     return { ok: true };
+  }
+
+  async clear(platformUserId: string) {
+    const result = await this.prisma.notification.deleteMany({ where: { platformUserId } });
+    return { ok: true, deleted: result.count };
   }
 
   async markAllRead(platformUserId: string) {
@@ -171,22 +198,24 @@ export class NotificationsService {
     const data = this.createData(input);
 
     if (input.eventKey) {
-      const notification = await this.prisma.notification.upsert({
+      const existing = await this.prisma.notification.findUnique({
         where: { eventKey: input.eventKey },
-        create: data,
-        update: {},
         select: this.notificationSelect(),
       });
 
-      return this.serialize(notification);
+      if (existing) {
+        return this.serialize(existing);
+      }
     }
 
     const notification = await this.prisma.notification.create({
       data,
       select: this.notificationSelect(),
     });
+    const serialized = this.serialize(notification);
+    this.emit(input.platformUserId, serialized);
 
-    return this.serialize(notification);
+    return serialized;
   }
 
   async createForPlatformAdmins(input: CreateForPlatformAdminsInput) {
@@ -235,6 +264,18 @@ export class NotificationsService {
     });
 
     return preference?.enabled ?? true;
+  }
+
+  private emit(platformUserId: string, notification: unknown) {
+    const listeners = this.listeners.get(platformUserId);
+
+    if (!listeners) {
+      return;
+    }
+
+    for (const listener of listeners) {
+      listener(notification);
+    }
   }
 
   private async findOwned(platformUserId: string, id: string) {
