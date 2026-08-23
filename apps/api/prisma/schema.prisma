@@ -56,6 +56,22 @@ enum SubscriptionStatus {
   SUSPENDED
 }
 
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+}
+
+enum NotificationCategory {
+  SHOP
+  SUBSCRIPTION
+  SECURITY
+  SYSTEM
+  USER
+  PAYMENT
+}
+
 model Shop {
   id        String     @id @default(uuid())
   name      String
@@ -70,6 +86,7 @@ model Shop {
   updatedAt DateTime   @updatedAt @map("updated_at")
   users     User[]
   auditLogs AuditLog[]
+  notifications Notification[]
 
   @@index([status])
   @@index([plan])
@@ -89,6 +106,8 @@ model PlatformUser {
   updatedAt    DateTime           @updatedAt @map("updated_at")
   sessions     AuthSession[]
   auditLogs    AuditLog[]
+  notifications Notification[]
+  notificationPreferences NotificationPreference[]
 
   @@map("platform_users")
 }
@@ -153,4 +172,49 @@ model AuditLog {
   @@index([action])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+model Notification {
+  id             String               @id @default(uuid())
+  platformUserId String               @map("platform_user_id")
+  shopId         String?              @map("shop_id")
+  type           NotificationType
+  category       NotificationCategory
+  title          String
+  message        String
+  actionUrl      String?              @map("action_url")
+  actionLabel    String?              @map("action_label")
+  isRead         Boolean              @default(false) @map("is_read")
+  isImportant    Boolean              @default(false) @map("is_important")
+  isArchived     Boolean              @default(false) @map("is_archived")
+  eventKey       String?              @unique @map("event_key")
+  metadata       Json?
+  createdAt      DateTime             @default(now()) @map("created_at")
+  readAt         DateTime?            @map("read_at")
+  archivedAt     DateTime?            @map("archived_at")
+  platformUser   PlatformUser         @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
+  shop           Shop?                @relation(fields: [shopId], references: [id], onDelete: SetNull)
+
+  @@index([platformUserId])
+  @@index([platformUserId, isRead])
+  @@index([platformUserId, isArchived])
+  @@index([platformUserId, createdAt])
+  @@index([platformUserId, category])
+  @@index([platformUserId, type])
+  @@index([shopId])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id             String               @id @default(uuid())
+  platformUserId String               @map("platform_user_id")
+  category       NotificationCategory
+  enabled        Boolean              @default(true)
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+  platformUser   PlatformUser         @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
+
+  @@unique([platformUserId, category])
+  @@index([platformUserId])
+  @@map("notification_preferences")
 }

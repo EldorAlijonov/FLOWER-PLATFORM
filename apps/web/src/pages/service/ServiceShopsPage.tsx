@@ -23,7 +23,7 @@ type ConfirmAction =
 type Notice = { tone: 'success' | 'danger'; message: string } | null;
 const SHOPS_PAGE_SIZE = 10;
 const ACTIONS_DROPDOWN_HEIGHT = 220;
-const ACTIONS_MIN_OPEN_MS = 3000;
+const ACTIONS_CLOSE_DELAY_MS = 120;
 
 export function ServiceShopsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -60,8 +60,14 @@ export function ServiceShopsPage() {
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
+      const nextQuery = searchValue.trim();
+
+      if (nextQuery === q) {
+        return;
+      }
+
       const next = new URLSearchParams(searchParams);
-      if (searchValue.trim()) next.set('q', searchValue.trim());
+      if (nextQuery) next.set('q', nextQuery);
       else next.delete('q');
       next.set('page', '1');
       next.delete('action');
@@ -72,7 +78,7 @@ export function ServiceShopsPage() {
     }, 350);
 
     return () => window.clearTimeout(timeoutId);
-  }, [searchParams, searchValue, setSearchParams]);
+  }, [q, searchParams, searchValue, setSearchParams]);
   const refreshLists = async () => {
     await queryClient.invalidateQueries({ queryKey: ['platform-shops'] });
     await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
@@ -530,7 +536,6 @@ function ActionsDropdown({
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const closeTimeoutRef = useRef<number | null>(null);
-  const openedAtRef = useRef(0);
   const [openUp, setOpenUp] = useState(false);
 
   function clearCloseTimeout() {
@@ -550,25 +555,23 @@ function ActionsDropdown({
       setOpenUp(spaceBelow < ACTIONS_DROPDOWN_HEIGHT && spaceAbove > spaceBelow);
     }
 
-    if (!open) {
-      openedAtRef.current = Date.now();
-    }
-
     onToggle();
   }
 
   function scheduleClose() {
     clearCloseTimeout();
-    const elapsed = Date.now() - openedAtRef.current;
-    const remaining = Math.max(ACTIONS_MIN_OPEN_MS - elapsed, 0);
     closeTimeoutRef.current = window.setTimeout(() => {
       onClose();
       closeTimeoutRef.current = null;
-    }, remaining);
+    }, ACTIONS_CLOSE_DELAY_MS);
   }
 
   return (
-    <div className="relative inline-block text-left">
+    <div
+      className="relative inline-block text-left"
+      onMouseEnter={clearCloseTimeout}
+      onMouseLeave={scheduleClose}
+    >
       <button
         ref={buttonRef}
         className="flex h-9 w-9 items-center justify-center rounded-md border border-ink-200 text-ink-600 hover:bg-ink-50"
@@ -583,8 +586,6 @@ function ActionsDropdown({
           className={`absolute right-0 z-20 w-64 rounded-md border border-ink-200 bg-[#dfe8df] p-1 text-sm shadow-lg ${
             openUp ? 'bottom-full mb-2' : 'mt-2'
           }`}
-          onMouseEnter={clearCloseTimeout}
-          onMouseLeave={scheduleClose}
         >
           <Link
             className="block rounded px-3 py-2 font-medium text-brand-700 hover:bg-brand-50"

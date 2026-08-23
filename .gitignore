@@ -23,3 +23,6 @@ tmp/
 temp/
 .DS_Store
 Thumbs.db
+.local-pg/
+.local-pg/
+.local-pg/
