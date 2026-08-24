@@ -30,8 +30,8 @@ export class PlatformDashboardController {
   constructor(private readonly platformShopsService: PlatformShopsService) {}
 
   @Get()
-  dashboard(@Req() request: AuthenticatedRequest) {
-    return this.platformShopsService.getDashboard(request.platformUser!.id);
+  dashboard() {
+    return this.platformShopsService.getDashboard();
   }
 }
 

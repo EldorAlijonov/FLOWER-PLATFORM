@@ -4,6 +4,13 @@ export const shopPlanValues = ['START', 'BUSINESS', 'PRO'] as const;
 export const shopStatusFilterValues = ['ACTIVE', 'BLOCKED', 'ARCHIVED'] as const;
 export const subscriptionStatusValues = ['ACTIVE', 'EXPIRED', 'SUSPENDED'] as const;
 export const shopSortValues = ['created_desc', 'created_asc', 'name_asc', 'name_desc'] as const;
+export const shopSortInputValues = [
+  ...shopSortValues,
+  'newest',
+  'oldest',
+  'name_az',
+  'name_za',
+] as const;
 export const maxPlatformShopListLimit = 100;
 export const maxPlatformAuditListLimit = 100;
 
@@ -45,10 +52,18 @@ export const listPlatformShopsQuerySchema = z.object({
     .min(1)
     .max(maxPlatformShopListLimit)
     .default(20),
-  q: z.string().trim().max(120).optional(),
+  q: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((value) => (value.length > 0 ? value : undefined))
+    .optional(),
   status: z.enum(shopStatusFilterValues).optional(),
   plan: z.enum(shopPlanValues).optional(),
-  sort: z.enum(shopSortValues).default('created_desc'),
+  sort: z
+    .enum(shopSortInputValues)
+    .default('created_desc')
+    .transform((value) => normalizeShopSort(value)),
 });
 
 export type ListPlatformShopsQuery = z.infer<typeof listPlatformShopsQuerySchema>;
@@ -95,4 +110,12 @@ export function zodFieldErrors(error: z.ZodError) {
   }
 
   return errors;
+}
+
+function normalizeShopSort(value: (typeof shopSortInputValues)[number]) {
+  if (value === 'newest') return 'created_desc';
+  if (value === 'oldest') return 'created_asc';
+  if (value === 'name_az') return 'name_asc';
+  if (value === 'name_za') return 'name_desc';
+  return value;
 }

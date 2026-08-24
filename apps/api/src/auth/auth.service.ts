@@ -7,6 +7,7 @@ import { LoginRateLimitService } from './login-rate-limit.service';
 import { PasswordService } from './password.service';
 import { createSessionToken, hashSessionToken } from './session-cookie';
 import type { SessionRequestContext } from './auth.types';
+import { permissionsForRole } from '../crm-admin/crm-permissions';
 
 const lastSeenUpdateIntervalMs = 1000 * 60 * 5;
 
@@ -388,9 +389,11 @@ export class AuthService {
       role: session.user.role,
       shopId: session.user.shopId,
       shopName: session.user.shop.name,
+      shopPlan: session.user.shop.plan,
+      shopStatus: session.user.shop.status,
       sessionId: session.id,
       mustChangePassword: session.user.mustChangePassword,
-      permissions: this.permissionsForRole(session.user.role),
+      permissions: permissionsForRole(session.user.role),
     };
   }
 
@@ -774,24 +777,6 @@ export class AuthService {
 
   private sessionExpiry() {
     return new Date(Date.now() + sessionDurationMs);
-  }
-
-  private permissionsForRole(role: string) {
-    if (role === 'OWNER') {
-      return [
-        'orders.read',
-        'orders.create',
-        'orders.update_status',
-        'products.manage',
-        'employees.manage',
-      ];
-    }
-
-    if (role === 'MANAGER') {
-      return ['orders.read', 'orders.create', 'orders.update_status', 'products.manage'];
-    }
-
-    return ['orders.read'];
   }
 
   private async createSecurityNotification(

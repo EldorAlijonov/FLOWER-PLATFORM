@@ -129,7 +129,7 @@ export function ServiceLayout({ user, onLogout, loggingOut }: ServiceLayoutProps
           title={title}
           user={user}
         />
-        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
+        <main className="scrollbar-hidden flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
           <Outlet />
         </main>
       </div>

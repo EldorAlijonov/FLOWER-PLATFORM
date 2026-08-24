@@ -20,123 +20,54 @@ export class PlatformShopsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async getDashboard(platformUserId: string) {
-    await this.createSubscriptionWarnings();
+  async getDashboard() {
     const thirtyDaysAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 30);
-    const sevenDaysFromNow = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7);
     const [
       totalShops,
       activeShops,
       blockedShops,
       archivedShops,
-      expiringSubscriptions,
-      expiredSubscriptions,
-      unreadImportantNotifications,
       createdLast30Days,
       planGroups,
       recentShops,
-      expiringSubscriptionShops,
       recentAudit,
-      importantNotifications,
     ] = await Promise.all([
-      this.prisma.shop.count({ where: { status: { not: 'ARCHIVED' } } }),
+      this.prisma.shop.count(),
       this.prisma.shop.count({ where: { status: 'ACTIVE' } }),
       this.prisma.shop.count({ where: { status: 'BLOCKED' } }),
       this.prisma.shop.count({ where: { status: 'ARCHIVED' } }),
-      this.prisma.shop.count({
-        where: {
-          status: { not: 'ARCHIVED' },
-          subscriptionStatus: 'ACTIVE',
-          subscriptionEndAt: { gte: new Date(), lte: sevenDaysFromNow },
-        },
-      }),
-      this.prisma.shop.count({
-        where: {
-          status: { not: 'ARCHIVED' },
-          OR: [{ subscriptionStatus: 'EXPIRED' }, { subscriptionEndAt: { lt: new Date() } }],
-        },
-      }),
-      this.prisma.notification.count({
-        where: { platformUserId, isRead: false, isArchived: false, isImportant: true },
-      }),
       this.prisma.shop.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
       this.prisma.shop.groupBy({
         by: ['plan'],
-        where: { status: { not: 'ARCHIVED' } },
         _count: { id: true },
       }),
       this.prisma.shop.findMany({
-        where: { status: { not: 'ARCHIVED' } },
         orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: this.shopListSelect(),
-      }),
-      this.prisma.shop.findMany({
-        where: {
-          status: { not: 'ARCHIVED' },
-          subscriptionStatus: 'ACTIVE',
-          subscriptionEndAt: { gte: new Date(), lte: sevenDaysFromNow },
-        },
-        orderBy: { subscriptionEndAt: 'asc' },
-        take: 5,
+        take: 10,
         select: this.shopListSelect(),
       }),
       this.prisma.auditLog.findMany({
         orderBy: { createdAt: 'desc' },
-        take: 5,
+        take: 10,
         select: this.auditLogSelect(),
-      }),
-      this.prisma.notification.findMany({
-        where: {
-          platformUserId,
-          isArchived: false,
-          OR: [{ isImportant: true }, { type: { in: ['WARNING', 'ERROR'] } }],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: {
-          id: true,
-          type: true,
-          category: true,
-          title: true,
-          message: true,
-          actionUrl: true,
-          actionLabel: true,
-          isRead: true,
-          isImportant: true,
-          isArchived: true,
-          createdAt: true,
-          readAt: true,
-          archivedAt: true,
-          metadata: true,
-          shop: { select: { id: true, name: true } },
-        },
       }),
     ]);
 
     return {
-      totalShops,
-      activeShops,
-      blockedShops,
-      archivedShops,
-      expiringSubscriptions,
-      expiredSubscriptions,
-      unreadImportantNotifications,
-      createdLast30Days,
+      shops: {
+        total: totalShops,
+        active: activeShops,
+        blocked: blockedShops,
+        archived: archivedShops,
+        createdLast30Days,
+      },
       plans: {
         START: planGroups.find((group) => group.plan === 'START')?._count.id ?? 0,
         BUSINESS: planGroups.find((group) => group.plan === 'BUSINESS')?._count.id ?? 0,
         PRO: planGroups.find((group) => group.plan === 'PRO')?._count.id ?? 0,
       },
       recentShops: recentShops.map(this.serializeShop),
-      expiringSubscriptionShops: expiringSubscriptionShops.map(this.serializeShop),
-      recentAudit: recentAudit.map((log) => this.serializeAuditLog(log)),
-      importantNotifications: importantNotifications.map((notification) => ({
-        ...notification,
-        createdAt: notification.createdAt.toISOString(),
-        readAt: notification.readAt?.toISOString() ?? null,
-        archivedAt: notification.archivedAt?.toISOString() ?? null,
-      })),
+      recentActivity: recentAudit.map((log) => this.serializeAuditLog(log)),
     };
   }
 

@@ -47,14 +47,14 @@ export function ServiceConfirmModal({
   return (
     <div aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center px-4 py-6" role="dialog">
       <button aria-label="Bekor qilish" className="absolute inset-0 bg-ink-950/45" onClick={onCancel} type="button" />
-      <section className="relative w-full max-w-md rounded-md border border-ink-200 bg-[#dfe8df] p-5 shadow-xl">
+      <section className="scrollbar-hidden relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-ink-200 bg-[#dfe8df] p-5 shadow-xl">
         <div className="flex gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-sun-50 text-sun-700">
             <AlertTriangle aria-hidden="true" size={20} />
           </div>
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-ink-950">{title}</h2>
-            <p className="mt-2 text-sm leading-6 text-ink-600">{message}</p>
+            <p className="mt-2 whitespace-pre-line text-sm leading-6 text-ink-600">{message}</p>
           </div>
         </div>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

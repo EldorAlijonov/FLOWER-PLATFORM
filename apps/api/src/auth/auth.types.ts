@@ -5,7 +5,10 @@ export type ShopRequestUser = {
   role: string;
   shopId: string;
   shopName: string;
+  shopPlan?: string;
+  shopStatus?: string;
   sessionId?: string;
+  mustChangePassword?: boolean;
   permissions: string[];
 };
 

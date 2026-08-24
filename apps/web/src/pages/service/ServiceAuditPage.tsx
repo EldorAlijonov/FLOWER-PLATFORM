@@ -57,7 +57,7 @@ export function ServiceAuditPage() {
       setSelectedIds([]);
       setConfirmAction(null);
       await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
-      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['service-dashboard'] });
     },
   });
   const clearMutation = useMutation({
@@ -66,7 +66,7 @@ export function ServiceAuditPage() {
       setSelectedIds([]);
       setConfirmAction(null);
       await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
-      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['service-dashboard'] });
     },
   });
 

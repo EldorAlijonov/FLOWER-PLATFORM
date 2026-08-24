@@ -5,9 +5,10 @@ import type {
   UpdateShopSubscriptionBody,
 } from '@flower-platform/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useToast } from '../../components/notifications/ToastProvider';
 import { ServiceConfirmModal } from '../../components/service/ServiceConfirmModal';
 import { CopyButton } from '../../components/service/CopyButton';
 import { ShopStatusBadge } from '../../components/service/ShopStatusBadge';
@@ -21,21 +22,19 @@ type ConfirmAction =
   | 'revokeSessions'
   | 'archive'
   | 'unarchive'
-  | 'delete'
   | null;
-type Notice = { tone: 'success' | 'danger'; message: string } | null;
 
 export function ServiceShopDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [values, setValues] = useState<UpdatePlatformShopBody>({});
   const [subscriptionValues, setSubscriptionValues] = useState<UpdateShopSubscriptionBody>({
     subscriptionStatus: 'ACTIVE',
   });
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
-  const [notice, setNotice] = useState<Notice>(null);
   const [temporaryPassword, setTemporaryPassword] = useState<{
     ownerLogin: string;
     temporaryPassword: string;
@@ -67,35 +66,41 @@ export function ServiceShopDetailPage() {
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ['platform-shop', id] });
     await queryClient.invalidateQueries({ queryKey: ['platform-shops'] });
-    await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+    await queryClient.invalidateQueries({ queryKey: ['service-dashboard'] });
     await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
   };
 
   const updateMutation = useMutation({
     mutationFn: () => apiClient.platformShops.update(id as string, values),
     onSuccess: async () => {
-      setNotice({ tone: 'success', message: "Do'kon ma'lumotlari saqlandi." });
+      toast.success({ title: "Do'kon yangilandi." });
       await invalidate();
     },
-    onError: (error) => setFieldErrors(getApiFieldErrors(error)),
+    onError: (error) => {
+      const errors = getApiFieldErrors(error);
+      setFieldErrors(errors);
+      if (Object.keys(errors).length === 0) {
+        toast.error({ title: "Do'konni yangilab bo'lmadi." });
+      }
+    },
   });
   const blockMutation = useMutation({
     mutationFn: () => apiClient.platformShops.block(id as string),
     onSuccess: async () => {
-      setNotice({ tone: 'success', message: "Do'kon bloklandi." });
+      toast.success({ title: "Do'kon bloklandi." });
       setConfirmAction(null);
       await invalidate();
     },
-    onError: () => setNotice({ tone: 'danger', message: "Do'konni bloklab bo'lmadi." }),
+    onError: () => toast.error({ title: "Do'konni bloklab bo'lmadi." }),
   });
   const unblockMutation = useMutation({
     mutationFn: () => apiClient.platformShops.unblock(id as string),
     onSuccess: async () => {
-      setNotice({ tone: 'success', message: "Do'kon blokdan chiqarildi." });
+      toast.success({ title: "Do'kon blokdan chiqarildi." });
       setConfirmAction(null);
       await invalidate();
     },
-    onError: () => setNotice({ tone: 'danger', message: "Do'konni blokdan chiqarib bo'lmadi." }),
+    onError: () => toast.error({ title: "Do'konni blokdan chiqarib bo'lmadi." }),
   });
   const subscriptionMutation = useMutation({
     mutationFn: () =>
@@ -103,61 +108,51 @@ export function ServiceShopDetailPage() {
         subscriptionStatus: subscriptionValues.subscriptionStatus,
         subscriptionStartAt: fromDateInputValue(subscriptionValues.subscriptionStartAt),
         subscriptionEndAt: fromDateInputValue(subscriptionValues.subscriptionEndAt),
-      }),
+    }),
     onSuccess: async () => {
-      setNotice({ tone: 'success', message: "Obuna ma'lumotlari saqlandi." });
+      toast.success({ title: "Obuna ma'lumotlari saqlandi." });
       await invalidate();
     },
-    onError: () => setNotice({ tone: 'danger', message: "Obuna ma'lumotlarini saqlab bo'lmadi." }),
+    onError: () => toast.error({ title: "Obuna ma'lumotlarini saqlab bo'lmadi." }),
   });
   const resetMutation = useMutation({
     mutationFn: () => apiClient.platformShops.resetOwnerPassword(id as string),
     onSuccess: async (data) => {
       setTemporaryPassword(data);
-      setNotice({ tone: 'success', message: 'Yangi bir martalik parol yaratildi.' });
+      toast.success({ title: 'Yangi bir martalik parol yaratildi.' });
       setConfirmAction(null);
       await invalidate();
     },
-    onError: () => setNotice({ tone: 'danger', message: "Owner parolini reset qilib bo'lmadi." }),
+    onError: () => toast.error({ title: "Owner parolini reset qilib bo'lmadi." }),
   });
   const revokeSessionsMutation = useMutation({
     mutationFn: () => apiClient.platformShops.revokeSessions(id as string),
     onSuccess: async (data) => {
-      setNotice({ tone: 'success', message: `${data.revoked} ta sessiya bekor qilindi.` });
+      toast.success({ title: `${data.revoked} ta sessiya bekor qilindi.` });
       setConfirmAction(null);
       await invalidate();
     },
-    onError: () => setNotice({ tone: 'danger', message: "Sessiyalarni bekor qilib bo'lmadi." }),
+    onError: () => toast.error({ title: "Sessiyalarni bekor qilib bo'lmadi." }),
   });
   const archiveMutation = useMutation({
     mutationFn: () => apiClient.platformShops.archive(id as string),
     onSuccess: async () => {
+      toast.warning({ title: "Do'kon arxivlandi." });
       await queryClient.invalidateQueries({ queryKey: ['platform-shops'] });
-      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['service-dashboard'] });
       await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
       navigate('/service/shops', { replace: true });
     },
-    onError: () => setNotice({ tone: 'danger', message: "Do'konni arxivlab bo'lmadi." }),
+    onError: () => toast.error({ title: "Do'konni arxivlab bo'lmadi." }),
   });
   const unarchiveMutation = useMutation({
     mutationFn: () => apiClient.platformShops.unarchive(id as string),
     onSuccess: async () => {
-      setNotice({ tone: 'success', message: "Do'kon arxivdan chiqarildi." });
+      toast.success({ title: "Do'kon arxivdan chiqarildi." });
       setConfirmAction(null);
       await invalidate();
     },
-    onError: () =>
-      setNotice({ tone: 'danger', message: "Do'konni arxivdan chiqarib bo'lmadi." }),
-  });
-  const deleteMutation = useMutation({
-    mutationFn: () => apiClient.platformShops.delete(id as string),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['platform-shops'] });
-      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
-      await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
-      navigate('/service/shops', { replace: true });
-    },
-    onError: () => setNotice({ tone: 'danger', message: "Do'konni o'chirib bo'lmadi." }),
+    onError: () => toast.error({ title: "Do'konni arxivdan chiqarib bo'lmadi." }),
   });
 
   if (!id) return <Navigate replace to="/service/shops" />;
@@ -195,7 +190,6 @@ export function ServiceShopDetailPage() {
     if (confirmAction === 'revokeSessions') revokeSessionsMutation.mutate();
     if (confirmAction === 'archive') archiveMutation.mutate();
     if (confirmAction === 'unarchive') unarchiveMutation.mutate();
-    if (confirmAction === 'delete') deleteMutation.mutate();
   }
 
   const pending =
@@ -204,8 +198,7 @@ export function ServiceShopDetailPage() {
     resetMutation.isPending ||
     revokeSessionsMutation.isPending ||
     archiveMutation.isPending ||
-    unarchiveMutation.isPending ||
-    deleteMutation.isPending;
+    unarchiveMutation.isPending;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -224,9 +217,11 @@ export function ServiceShopDetailPage() {
         <ShopStatusBadge status={shop.status} />
       </div>
 
-      {notice ? <NoticeBanner notice={notice} onClose={() => setNotice(null)} /> : null}
-
       <section className="grid gap-4 md:grid-cols-2">
+        <InfoCard label="Do'kon" value={shop.name} />
+        <InfoCard label="Egasi" value={shop.ownerName} />
+        <InfoCard label="Telefon" value={shop.phone} />
+        <InfoCard label="Tarif" value={shop.plan} />
         <InfoCard label="Owner login" value={shop.owner?.login ?? '-'} />
         <InfoCard
           label="Oxirgi owner login"
@@ -407,16 +402,8 @@ export function ServiceShopDetailPage() {
                 onClick={() => setConfirmAction('archive')}
                 type="button"
               >
-                <Trash2 aria-hidden="true" size={16} />
+                <Archive aria-hidden="true" size={16} />
                 Do'konni arxivlash
-              </button>
-              <button
-                className="inline-flex h-10 items-center gap-2 rounded-md border border-petal-200 px-4 text-sm font-semibold text-petal-700 hover:bg-petal-50"
-                onClick={() => setConfirmAction('delete')}
-                type="button"
-              >
-                <Trash2 aria-hidden="true" size={16} />
-                Do'konni o'chirish
               </button>
             </>
           ) : null}
@@ -476,7 +463,7 @@ export function ServiceShopDetailPage() {
         open={Boolean(confirmAction)}
         pending={pending}
         title={getConfirmTitle(confirmAction)}
-        tone={confirmAction === 'archive' || confirmAction === 'delete' || confirmAction === 'block' ? 'danger' : confirmAction === 'unblock' || confirmAction === 'unarchive' ? 'success' : 'warning'}
+        tone={confirmAction === 'archive' || confirmAction === 'block' ? 'danger' : confirmAction === 'unblock' || confirmAction === 'unarchive' ? 'success' : 'warning'}
       />
 
       {temporaryPassword ? (
@@ -486,16 +473,28 @@ export function ServiceShopDetailPage() {
             onClick={() => setTemporaryPassword(null)}
             type="button"
           />
-          <section className="relative w-full max-w-md rounded-md border border-ink-200 bg-[#dfe8df] p-5 shadow-xl">
-            <h2 className="text-lg font-semibold text-ink-950">Yangi bir martalik parol</h2>
-            <p className="mt-3 text-sm text-ink-500">Bu parol faqat bir marta ko'rsatiladi.</p>
+          <section className="scrollbar-hidden relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-md border border-ink-200 bg-[#dfe8df] p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-ink-950">Yangi bir martalik parol</h2>
+                <p className="mt-3 text-sm text-ink-500">Bu parol faqat bir marta ko'rsatiladi.</p>
+              </div>
+              <button
+                aria-label="Modal oynani yopish"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-ink-200 text-ink-600 hover:bg-ink-50"
+                onClick={() => setTemporaryPassword(null)}
+                type="button"
+              >
+                <X aria-hidden="true" size={18} />
+              </button>
+            </div>
             <div className="mt-4 rounded-md bg-ink-50 p-4">
               <p className="text-xs text-ink-500">Login</p>
               <p className="font-semibold">{temporaryPassword.ownerLogin}</p>
               <p className="mt-3 text-xs text-ink-500">Parol</p>
               <p className="font-semibold tracking-wide">{temporaryPassword.temporaryPassword}</p>
             </div>
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <CopyButton
                 successMessage="Login va bir martalik parol nusxalandi."
                 text={formatTemporaryPasswordCopy(
@@ -589,7 +588,6 @@ function getConfirmTitle(action: ConfirmAction) {
   if (action === 'revokeSessions') return 'Shop sessiyalarini bekor qilish';
   if (action === 'archive') return "Do'konni arxivlash";
   if (action === 'unarchive') return "Do'konni arxivdan chiqarish";
-  if (action === 'delete') return "Do'konni o'chirish";
   return 'Amalni tasdiqlang';
 }
 
@@ -601,11 +599,9 @@ function getConfirmMessage(action: ConfirmAction, shopName: string) {
   if (action === 'revokeSessions')
     return `${shopName} uchun barcha faol shop sessiyalari bekor qilinadi. Userlar qayta login qiladi.`;
   if (action === 'archive')
-    return `${shopName} arxivlanadi. Do'kon ro'yxatda yashiriladi va faol sessiyalar bekor qilinadi.`;
+    return "Ushbu do'konni arxivlamoqchimisiz?\n\nDo'kon faol ro'yxatdan olib tashlanadi, lekin ma'lumotlar o'chirilmaydi.";
   if (action === 'unarchive')
     return `${shopName} arxivdan chiqarilib, faol holatga qaytariladi.`;
-  if (action === 'delete')
-    return `${shopName} butunlay o'chiriladi. Owner account, faol sessiyalar va do'kon ma'lumotlari qaytarib bo'lmaydigan tarzda o'chadi.`;
   return 'Davom etishni tasdiqlaysizmi?';
 }
 
@@ -616,22 +612,5 @@ function getConfirmLabel(action: ConfirmAction) {
   if (action === 'revokeSessions') return 'Sessiyalarni bekor qilish';
   if (action === 'archive') return 'Arxivlash';
   if (action === 'unarchive') return 'Arxivdan chiqarish';
-  if (action === 'delete') return "O'chirish";
   return 'Tasdiqlash';
-}
-
-function NoticeBanner({ notice, onClose }: { notice: NonNullable<Notice>; onClose: () => void }) {
-  const toneClass =
-    notice.tone === 'success'
-      ? 'border-brand-200 bg-brand-50 text-brand-800'
-      : 'border-petal-100 bg-petal-50 text-petal-700';
-
-  return (
-    <div className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm ${toneClass}`}>
-      <p>{notice.message}</p>
-      <button className="font-semibold" onClick={onClose} type="button">
-        Yopish
-      </button>
-    </div>
-  );
 }

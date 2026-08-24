@@ -1,5 +1,3 @@
-import type { CrmAdminDashboard } from '@flower-platform/types';
-
 export type ApiClientOptions = {
   baseUrl: string;
 };
@@ -129,6 +127,290 @@ export type NotificationCategory =
   | 'PAYMENT';
 export type NotificationStatus = 'all' | 'unread' | 'read' | 'important' | 'archived';
 
+export type ShopPermission =
+  | 'products.read'
+  | 'products.create'
+  | 'products.update'
+  | 'products.archive'
+  | 'customers.read'
+  | 'customers.create'
+  | 'customers.update'
+  | 'customers.archive'
+  | 'orders.read'
+  | 'orders.create'
+  | 'orders.update'
+  | 'orders.change_status'
+  | 'orders.cancel'
+  | 'sales.create'
+  | 'inventory.read'
+  | 'inventory.adjust'
+  | 'debts.read'
+  | 'debts.manage'
+  | 'expenses.read'
+  | 'expenses.create'
+  | 'reports.read'
+  | 'staff.manage'
+  | 'settings.manage';
+
+export type CrmContext = {
+  shop: {
+    id: string;
+    name: string;
+    plan: ShopPlan;
+    status: ShopStatus;
+  };
+  currentUser: {
+    id: string;
+    fullName: string;
+    login: string;
+    role: 'OWNER' | 'MANAGER' | 'STAFF';
+  };
+  permissions: ShopPermission[];
+};
+
+export type CrmDashboard = {
+  shop: {
+    id: string;
+    name: string;
+    status: ShopStatus;
+  };
+  metrics: {
+    todaySales: number;
+    todayOrders: number;
+    preparingOrders: number;
+    readyOrders: number;
+    totalDebt: number;
+    todayExpenses: number;
+    lowStockProducts: number;
+  };
+  blocks: {
+    todayOrders: DashboardOrder[];
+    upcomingOrders: DashboardOrder[];
+    indebtedCustomers: unknown[];
+    lowStockProducts: unknown[];
+    recentSales: unknown[];
+    importantNotifications: unknown[];
+  };
+};
+
+export type OrderStatus =
+  | 'NEW'
+  | 'CONFIRMED'
+  | 'PREPARING'
+  | 'READY'
+  | 'OUT_FOR_DELIVERY'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export type FulfillmentType = 'PICKUP' | 'DELIVERY';
+
+export type OrderItem = {
+  id: string;
+  productId: string | null;
+  productNameSnapshot: string;
+  quantity: string;
+  unitPrice: string;
+  costPriceSnapshot: string | null;
+  lineTotal: string;
+  note: string | null;
+};
+
+export type Order = {
+  id: string;
+  shopId: string;
+  customerId: string | null;
+  orderNumber: string;
+  status: OrderStatus;
+  fulfillmentType: FulfillmentType;
+  scheduledAt: string;
+  deliveryAddress: string | null;
+  subtotal: string;
+  discount: string;
+  total: string;
+  paidAmount: string;
+  remainingAmount: string;
+  note: string | null;
+  cancelReason: string | null;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  customer: { id: string; name: string; phone: string } | null;
+  createdBy: { id: string; fullName: string; login: string };
+  items?: OrderItem[];
+  allowedTransitions: OrderStatus[];
+};
+
+export type DashboardOrder = Pick<
+  Order,
+  | 'id'
+  | 'orderNumber'
+  | 'status'
+  | 'fulfillmentType'
+  | 'scheduledAt'
+  | 'total'
+  | 'remainingAmount'
+  | 'customer'
+>;
+
+export type CreateOrderItemInput = {
+  productId?: string;
+  productNameSnapshot?: string;
+  quantity: string;
+  unitPrice?: string;
+  note?: string;
+};
+
+export type CreateOrderInput = {
+  customerId?: string | null;
+  fulfillmentType: FulfillmentType;
+  scheduledAt: string;
+  deliveryAddress?: string;
+  discount?: string;
+  paidAmount?: string;
+  note?: string;
+  items: CreateOrderItemInput[];
+};
+
+export type UpdateOrderInput = Partial<Omit<CreateOrderInput, 'items'>> & {
+  items?: CreateOrderItemInput[];
+};
+
+export type ListOrdersQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: OrderStatus;
+  customerId?: string;
+  from?: string;
+  to?: string;
+  fulfillmentType?: FulfillmentType;
+  sortBy?: 'orderNumber' | 'scheduledAt' | 'createdAt' | 'total';
+  sortOrder?: 'asc' | 'desc';
+};
+
+export type CrmNotificationEvent =
+  | 'ORDER_CREATED'
+  | 'ORDER_DUE_SOON'
+  | 'ORDER_READY'
+  | 'PAYMENT_RECEIVED'
+  | 'DEBT_CREATED'
+  | 'DEBT_OVERDUE'
+  | 'LOW_STOCK'
+  | 'INVENTORY_ADJUSTED';
+
+export type CrmNotificationsResponse = PaginatedResponse<PlatformNotification> & {
+  scope: { shopId: string };
+  supportedEvents: CrmNotificationEvent[];
+};
+
+export type ProductStatus = 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+export type ProductUnit = 'PIECE' | 'BOUQUET' | 'BOX' | 'PACK';
+
+export type ProductCategory = {
+  id: string;
+  shopId: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Product = {
+  id: string;
+  shopId: string;
+  categoryId: string;
+  name: string;
+  description: string | null;
+  sku: string | null;
+  barcode: string | null;
+  salePrice: string;
+  costPrice: string;
+  unit: ProductUnit;
+  status: ProductStatus;
+  imageUrl: string | null;
+  lowStockThreshold: number | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  category: { id: string; name: string; isActive: boolean };
+};
+
+export type ProductCategoryInput = {
+  name: string;
+  description?: string;
+};
+
+export type ProductInput = {
+  name: string;
+  description?: string;
+  categoryId: string;
+  sku?: string;
+  barcode?: string;
+  salePrice: string;
+  costPrice: string;
+  unit: ProductUnit;
+  status: ProductStatus;
+  imageUrl?: string;
+  lowStockThreshold?: number | null;
+};
+
+export type ListProductsQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  categoryId?: string;
+  status?: ProductStatus;
+  sortBy?: 'name' | 'salePrice' | 'createdAt' | 'updatedAt';
+  sortOrder?: 'asc' | 'desc';
+};
+
+export type CustomerStatus = 'ACTIVE' | 'ARCHIVED';
+
+export type CustomerSummary = {
+  totalOrders: number;
+  totalPurchases: string;
+  totalDebt: string;
+  lastPurchaseAt: string | null;
+};
+
+export type Customer = {
+  id: string;
+  shopId: string;
+  name: string;
+  phone: string;
+  secondaryPhone: string | null;
+  address: string | null;
+  note: string | null;
+  birthday: string | null;
+  status: CustomerStatus;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  summary: CustomerSummary;
+};
+
+export type CustomerInput = {
+  name: string;
+  phone: string;
+  secondaryPhone?: string;
+  address?: string;
+  note?: string;
+  birthday?: string;
+};
+
+export type ListCustomersQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: CustomerStatus;
+  sortBy?: 'name' | 'createdAt' | 'updatedAt';
+  sortOrder?: 'asc' | 'desc';
+};
+
 export type PaginatedResponse<T> = {
   items: T[];
   pagination: {
@@ -202,19 +484,16 @@ export type ResetOwnerPasswordResponse = {
 };
 
 export type PlatformDashboard = {
-  totalShops: number;
-  activeShops: number;
-  blockedShops: number;
-  archivedShops: number;
-  expiringSubscriptions: number;
-  expiredSubscriptions: number;
-  unreadImportantNotifications: number;
-  createdLast30Days: number;
+  shops: {
+    total: number;
+    active: number;
+    blocked: number;
+    archived: number;
+    createdLast30Days: number;
+  };
   plans: Record<ShopPlan, number>;
   recentShops: PlatformShop[];
-  expiringSubscriptionShops: PlatformShop[];
-  recentAudit: PlatformAuditLog[];
-  importantNotifications: PlatformNotification[];
+  recentActivity: PlatformAuditLog[];
 };
 
 export type PlatformPlans = {
@@ -298,7 +577,15 @@ export type ListPlatformShopsQuery = {
   q?: string;
   status?: ShopStatus;
   plan?: ShopPlan;
-  sort?: 'created_desc' | 'created_asc' | 'name_asc' | 'name_desc';
+  sort?:
+    | 'created_desc'
+    | 'created_asc'
+    | 'name_asc'
+    | 'name_desc'
+    | 'newest'
+    | 'oldest'
+    | 'name_az'
+    | 'name_za';
 };
 
 type LoginBody = {
@@ -336,8 +623,143 @@ export function createApiClient(options: ApiClientOptions) {
     },
 
     crmAdmin: {
-      getDashboard(): Promise<CrmAdminDashboard> {
-        return createApiClient(options).request<CrmAdminDashboard>('/crm-admin/dashboard');
+      getContext(): Promise<CrmContext> {
+        return createApiClient(options).request<CrmContext>('/v1/crm/context');
+      },
+      getDashboard(): Promise<CrmDashboard> {
+        return createApiClient(options).request<CrmDashboard>('/v1/crm/dashboard');
+      },
+      listNotifications(): Promise<CrmNotificationsResponse> {
+        return createApiClient(options).request<CrmNotificationsResponse>('/v1/crm/notifications');
+      },
+      unreadNotifications(): Promise<{ count: number; shopId: string }> {
+        return createApiClient(options).request('/v1/crm/notifications/unread-count');
+      },
+    },
+
+    productCategories: {
+      list(query: { includeArchived?: boolean } = {}): Promise<{ items: ProductCategory[] }> {
+        return createApiClient(options).request(
+          `/v1/shop/product-categories${toQueryString(query)}`,
+        );
+      },
+      create(body: ProductCategoryInput): Promise<ProductCategory> {
+        return createApiClient(options).request('/v1/shop/product-categories', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+      update(id: string, body: Partial<ProductCategoryInput> & { isActive?: boolean }): Promise<ProductCategory> {
+        return createApiClient(options).request(`/v1/shop/product-categories/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      },
+      archive(id: string): Promise<ProductCategory> {
+        return createApiClient(options).request(`/v1/shop/product-categories/${id}/archive`, {
+          method: 'POST',
+        });
+      },
+    },
+
+    products: {
+      list(query: ListProductsQuery = {}): Promise<PaginatedResponse<Product>> {
+        return createApiClient(options).request(
+          `/v1/shop/products${toQueryString(query as Record<string, string | number | boolean | undefined>)}`,
+        );
+      },
+      get(id: string): Promise<Product> {
+        return createApiClient(options).request(`/v1/shop/products/${id}`);
+      },
+      create(body: ProductInput): Promise<Product> {
+        return createApiClient(options).request('/v1/shop/products', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+      update(id: string, body: Partial<ProductInput>): Promise<Product> {
+        return createApiClient(options).request(`/v1/shop/products/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      },
+      archive(id: string): Promise<Product> {
+        return createApiClient(options).request(`/v1/shop/products/${id}/archive`, {
+          method: 'POST',
+        });
+      },
+      restore(id: string): Promise<Product> {
+        return createApiClient(options).request(`/v1/shop/products/${id}/restore`, {
+          method: 'POST',
+        });
+      },
+    },
+
+    customers: {
+      list(query: ListCustomersQuery = {}): Promise<PaginatedResponse<Customer>> {
+        return createApiClient(options).request(
+          `/v1/shop/customers${toQueryString(query as Record<string, string | number | boolean | undefined>)}`,
+        );
+      },
+      get(id: string): Promise<Customer> {
+        return createApiClient(options).request(`/v1/shop/customers/${id}`);
+      },
+      create(body: CustomerInput): Promise<Customer> {
+        return createApiClient(options).request('/v1/shop/customers', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+      update(id: string, body: Partial<CustomerInput>): Promise<Customer> {
+        return createApiClient(options).request(`/v1/shop/customers/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      },
+      archive(id: string): Promise<Customer> {
+        return createApiClient(options).request(`/v1/shop/customers/${id}/archive`, {
+          method: 'POST',
+        });
+      },
+      restore(id: string): Promise<Customer> {
+        return createApiClient(options).request(`/v1/shop/customers/${id}/restore`, {
+          method: 'POST',
+        });
+      },
+    },
+
+    orders: {
+      list(query: ListOrdersQuery = {}): Promise<PaginatedResponse<Order>> {
+        return createApiClient(options).request(
+          `/v1/shop/orders${toQueryString(query as Record<string, string | number | boolean | undefined>)}`,
+        );
+      },
+      get(id: string): Promise<Order> {
+        return createApiClient(options).request(`/v1/shop/orders/${id}`);
+      },
+      create(body: CreateOrderInput): Promise<Order> {
+        return createApiClient(options).request('/v1/shop/orders', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+      update(id: string, body: UpdateOrderInput): Promise<Order> {
+        return createApiClient(options).request(`/v1/shop/orders/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      },
+      changeStatus(id: string, status: OrderStatus): Promise<Order> {
+        return createApiClient(options).request(`/v1/shop/orders/${id}/status`, {
+          method: 'POST',
+          body: JSON.stringify({ status }),
+        });
+      },
+      cancel(id: string, reason?: string): Promise<Order> {
+        return createApiClient(options).request(`/v1/shop/orders/${id}/cancel`, {
+          method: 'POST',
+          body: JSON.stringify(reason ? { reason } : {}),
+        });
       },
     },
 
@@ -578,7 +1000,7 @@ export function createApiClient(options: ApiClientOptions) {
   };
 }
 
-function toQueryString(query: Record<string, string | number | undefined>) {
+function toQueryString(query: Record<string, string | number | boolean | undefined>) {
   const params = new URLSearchParams();
 
   for (const [key, value] of Object.entries(query)) {

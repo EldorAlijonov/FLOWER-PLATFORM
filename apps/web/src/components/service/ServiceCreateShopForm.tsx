@@ -46,7 +46,7 @@ export function ServiceCreateShopForm({ firstInputRef, onSuccess }: ServiceCreat
       setFormError('');
       setCreated(data);
       await queryClient.invalidateQueries({ queryKey: ['platform-shops'] });
-      await queryClient.invalidateQueries({ queryKey: ['platform-dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['service-dashboard'] });
     },
     onError: (error) => {
       const errors = getApiFieldErrors(error);
