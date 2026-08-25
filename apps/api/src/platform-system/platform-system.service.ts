@@ -16,16 +16,19 @@ export class PlatformSystemService {
   ) {}
 
   async health() {
-    const database = await this.checkDatabase();
+    const apiStartedAt = Date.now();
+    const databaseCheck = await this.checkDatabase();
     const notifications = this.notifications.health();
     const status: HealthStatus =
-      database === 'UP' && notifications.status === 'UP' ? 'HEALTHY' : 'DEGRADED';
+      databaseCheck.status === 'UP' && notifications.status === 'UP' ? 'HEALTHY' : 'DEGRADED';
 
     return {
       status,
       api: 'UP' as ComponentStatus,
-      database,
+      database: databaseCheck.status,
       notifications: notifications.status,
+      apiLatencyMs: Date.now() - apiStartedAt,
+      databaseLatencyMs: databaseCheck.latencyMs,
       uptimeSeconds: Math.floor((Date.now() - this.startedAt) / 1000),
       version: process.env.npm_package_version ?? '0.1.0',
       environment: process.env.NODE_ENV ?? 'development',
@@ -33,13 +36,15 @@ export class PlatformSystemService {
     };
   }
 
-  private async checkDatabase(): Promise<ComponentStatus> {
+  private async checkDatabase(): Promise<{ status: ComponentStatus; latencyMs: number | null }> {
+    const startedAt = Date.now();
+
     try {
       await this.prisma.$queryRaw`SELECT 1`;
-      return 'UP';
+      return { status: 'UP', latencyMs: Date.now() - startedAt };
     } catch (error) {
       this.logger.error('Database health check failed', error instanceof Error ? error.stack : undefined);
-      return 'DOWN';
+      return { status: 'DOWN', latencyMs: null };
     }
   }
 }

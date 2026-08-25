@@ -49,7 +49,10 @@ export function ServiceSettingsPage() {
     onSuccess: async () => {
       setValues({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setErrors({});
-      toast.success({ title: 'Parol yangilandi.', message: 'Boshqa platform sessiyalar bekor qilindi.' });
+      toast.success({
+        title: 'Parol muvaffaqiyatli yangilandi.',
+        message: 'Boshqa platform sessiyalar bekor qilindi.',
+      });
       await queryClient.invalidateQueries({ queryKey: ['platform-security'] });
     },
     onError: (error) => {
@@ -63,7 +66,7 @@ export function ServiceSettingsPage() {
     onSuccess: async (data) => {
       setLoginValues({ login: data.user.login, currentPassword: '' });
       setLoginErrors({});
-      toast.success({ title: 'Login yangilandi.' });
+      toast.success({ title: 'Login muvaffaqiyatli yangilandi.' });
       await queryClient.invalidateQueries({ queryKey: ['platform-profile'] });
       await queryClient.invalidateQueries({ queryKey: ['auth-me'] });
       await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });

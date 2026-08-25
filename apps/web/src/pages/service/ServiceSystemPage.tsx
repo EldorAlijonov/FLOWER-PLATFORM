@@ -38,6 +38,11 @@ export function ServiceSystemPage() {
             </div>
             <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
               <Info label="Status" value={health.status} />
+              <Info label="API latency" value={`${health.apiLatencyMs} ms`} />
+              <Info
+                label="Database latency"
+                value={health.databaseLatencyMs === null ? '-' : `${health.databaseLatencyMs} ms`}
+              />
               <Info label="Uptime" value={formatUptime(health.uptimeSeconds)} />
               <Info label="Version" value={health.version} />
               <Info label="Environment" value={health.environment} />

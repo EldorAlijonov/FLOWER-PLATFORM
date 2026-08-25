@@ -25,8 +25,22 @@ export class AuditService {
         shopId: input.shopId,
         userId: input.userId,
         platformUserId: input.platformUserId,
-        metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+        metadata: sanitizeAuditMetadata(input.metadata ?? {}) as Prisma.InputJsonValue,
       },
     });
   }
+}
+
+function sanitizeAuditMetadata(metadata: Record<string, unknown>) {
+  const blocked = ['password', 'token', 'refreshToken', 'secret', 'authorization'];
+  const sanitized: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(metadata)) {
+    const normalized = key.toLowerCase();
+    sanitized[key] = blocked.some((blockedKey) => normalized.includes(blockedKey.toLowerCase()))
+      ? '[REDACTED]'
+      : value;
+  }
+
+  return sanitized;
 }

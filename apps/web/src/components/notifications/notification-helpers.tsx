@@ -45,6 +45,17 @@ export function notificationTypeMeta(type: NotificationType) {
     };
   }
 
+  if (type === 'SECURITY') {
+    return {
+      label: 'Security',
+      Icon: ShieldAlert,
+      accent: 'border-l-petal-700',
+      icon: 'bg-petal-50 text-petal-800',
+      surface: 'bg-petal-50/70',
+      text: 'text-petal-800',
+    };
+  }
+
   return {
     label: 'Info',
     Icon: Info,

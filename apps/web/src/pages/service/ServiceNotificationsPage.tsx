@@ -43,6 +43,7 @@ const typeOptions: Array<{ label: string; value: NotificationType | '' }> = [
   { label: 'Success', value: 'SUCCESS' },
   { label: 'Warning', value: 'WARNING' },
   { label: 'Error', value: 'ERROR' },
+  { label: 'Security', value: 'SECURITY' },
 ];
 const categoryOptions: Array<{ label: string; value: NotificationCategory | '' }> = [
   { label: 'Barcha kategoriyalar', value: '' },
@@ -537,7 +538,11 @@ function getStatus(searchParams: URLSearchParams): NotificationStatus {
 
 function getType(searchParams: URLSearchParams): NotificationType | undefined {
   const value = searchParams.get('type');
-  return value === 'INFO' || value === 'SUCCESS' || value === 'WARNING' || value === 'ERROR'
+  return value === 'INFO' ||
+    value === 'SUCCESS' ||
+    value === 'WARNING' ||
+    value === 'ERROR' ||
+    value === 'SECURITY'
     ? value
     : undefined;
 }

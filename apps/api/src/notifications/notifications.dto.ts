@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const notificationTypeValues = ['INFO', 'SUCCESS', 'WARNING', 'ERROR'] as const;
+export const notificationTypeValues = ['INFO', 'SUCCESS', 'WARNING', 'ERROR', 'SECURITY'] as const;
 export const notificationCategoryValues = [
   'SHOP',
   'SUBSCRIPTION',

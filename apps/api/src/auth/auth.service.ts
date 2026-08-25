@@ -208,6 +208,19 @@ export class AuthService {
       });
     }
 
+    if (!isSubscriptionActive(user.shop.subscriptionStatus)) {
+      await this.audit.record({
+        action: 'USER_BLOCKED_LOGIN_ATTEMPT',
+        entity: 'SHOP_AUTH',
+        shopId: user.shopId,
+        userId: user.id,
+        metadata: { login, ip, subscriptionStatus: user.shop.subscriptionStatus },
+      });
+      throw new UnauthorizedException({
+        errors: { form: "Ushbu do'kon obunasi faol emas." },
+      });
+    }
+
     this.rateLimit.recordSuccess('shop', login, ip);
     const token = createSessionToken();
     const expiresAt = this.sessionExpiry();
@@ -270,13 +283,23 @@ export class AuthService {
       return undefined as never;
     }
 
-    if (user.status !== 'ACTIVE' || user.shop.status !== 'ACTIVE') {
+    if (
+      user.status !== 'ACTIVE' ||
+      user.shop.status !== 'ACTIVE' ||
+      !isSubscriptionActive(user.shop.subscriptionStatus)
+    ) {
       await this.audit.record({
         action: 'USER_BLOCKED_LOGIN_ATTEMPT',
         entity: 'SHOP_AUTH',
         shopId: user.shopId,
         userId: user.id,
-        metadata: { login, ip, userStatus: user.status, shopStatus: user.shop.status },
+        metadata: {
+          login,
+          ip,
+          userStatus: user.status,
+          shopStatus: user.shop.status,
+          subscriptionStatus: user.shop.subscriptionStatus,
+        },
       });
       throw new UnauthorizedException(authMessages.invalidCredentials);
     }
@@ -376,7 +399,11 @@ export class AuthService {
       throw new UnauthorizedException(authMessages.unauthorized);
     }
 
-    if (session.user.status !== 'ACTIVE' || session.user.shop.status !== 'ACTIVE') {
+    if (
+      session.user.status !== 'ACTIVE' ||
+      session.user.shop.status !== 'ACTIVE' ||
+      !isSubscriptionActive(session.user.shop.subscriptionStatus)
+    ) {
       throw new ForbiddenException(authMessages.forbidden);
     }
 
@@ -391,6 +418,7 @@ export class AuthService {
       shopName: session.user.shop.name,
       shopPlan: session.user.shop.plan,
       shopStatus: session.user.shop.status,
+      subscriptionStatus: session.user.shop.subscriptionStatus,
       sessionId: session.id,
       mustChangePassword: session.user.mustChangePassword,
       permissions: permissionsForRole(session.user.role),
@@ -805,4 +833,8 @@ export class AuthService {
       })
       .catch(() => undefined);
   }
+}
+
+function isSubscriptionActive(status: string | null | undefined) {
+  return !status || status === 'ACTIVE';
 }
