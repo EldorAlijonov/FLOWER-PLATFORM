@@ -36,7 +36,39 @@ export type Product = {
 export type Order = {
   id: ID;
   shopId: ID;
-  status: string;
+  customerId?: ID | null;
+  orderNumber: string;
+  status: OrderStatus;
+  fulfillmentType: FulfillmentType;
+  scheduledAt: string;
+  subtotal: string;
+  discount: string;
+  total: string;
+  paidAmount: string;
+  remainingAmount: string;
+  items?: OrderItem[];
+};
+
+export type OrderStatus =
+  | 'NEW'
+  | 'CONFIRMED'
+  | 'PREPARING'
+  | 'READY'
+  | 'OUT_FOR_DELIVERY'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export type FulfillmentType = 'PICKUP' | 'DELIVERY';
+
+export type OrderItem = {
+  id: ID;
+  orderId?: ID;
+  productId?: ID | null;
+  productNameSnapshot: string;
+  quantity: string;
+  unitPrice: string;
+  costPriceSnapshot?: string | null;
+  lineTotal: string;
 };
 
 export type Sale = {

@@ -72,6 +72,39 @@ enum NotificationCategory {
   PAYMENT
 }
 
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ProductUnit {
+  PIECE
+  BOUQUET
+  BOX
+  PACK
+}
+
+enum CustomerStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum OrderStatus {
+  NEW
+  CONFIRMED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  COMPLETED
+  CANCELLED
+}
+
+enum FulfillmentType {
+  PICKUP
+  DELIVERY
+}
+
 model Shop {
   id        String     @id @default(uuid())
   name      String
@@ -87,12 +120,90 @@ model Shop {
   users     User[]
   auditLogs AuditLog[]
   notifications Notification[]
+  productCategories ProductCategory[]
+  products Product[]
+  customers Customer[]
+  orders Order[]
+  orderNumberCounter OrderNumberCounter?
 
   @@index([status])
   @@index([plan])
   @@index([subscriptionStatus])
   @@index([createdAt])
   @@map("shops")
+}
+
+model ProductCategory {
+  id          String    @id @default(uuid())
+  shopId      String    @map("shop_id")
+  name        String
+  description String?
+  isActive    Boolean   @default(true) @map("is_active")
+  archivedAt  DateTime? @map("archived_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  shop        Shop      @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  products    Product[]
+
+  @@unique([shopId, name])
+  @@index([shopId])
+  @@index([shopId, isActive])
+  @@map("product_categories")
+}
+
+model Product {
+  id                String          @id @default(uuid())
+  shopId            String          @map("shop_id")
+  categoryId        String          @map("category_id")
+  name              String
+  description       String?
+  sku               String?
+  barcode           String?
+  salePrice         Decimal         @map("sale_price") @db.Decimal(14, 2)
+  costPrice         Decimal         @map("cost_price") @db.Decimal(14, 2)
+  unit              ProductUnit     @default(PIECE)
+  status            ProductStatus   @default(ACTIVE)
+  imageUrl          String?         @map("image_url")
+  lowStockThreshold Int?            @map("low_stock_threshold")
+  archivedAt        DateTime?       @map("archived_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  shop              Shop            @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  category          ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems        OrderItem[]
+
+  @@unique([shopId, sku])
+  @@unique([shopId, barcode])
+  @@index([shopId])
+  @@index([shopId, status])
+  @@index([shopId, categoryId])
+  @@index([shopId, createdAt])
+  @@index([shopId, name])
+  @@map("products")
+}
+
+model Customer {
+  id             String         @id @default(uuid())
+  shopId         String         @map("shop_id")
+  name           String
+  phone          String
+  secondaryPhone String?        @map("secondary_phone")
+  address        String?
+  note           String?
+  birthday       DateTime?
+  status         CustomerStatus @default(ACTIVE)
+  archivedAt     DateTime?      @map("archived_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  shop           Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  orders         Order[]
+
+  @@unique([shopId, phone])
+  @@index([shopId])
+  @@index([shopId, status])
+  @@index([shopId, createdAt])
+  @@index([shopId, phone])
+  @@map("customers")
 }
 
 model PlatformUser {
@@ -127,9 +238,74 @@ model User {
   shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Restrict)
   sessions     AuthSession[]
   auditLogs    AuditLog[]
+  createdOrders Order[]
 
   @@index([shopId])
   @@map("users")
+}
+
+model OrderNumberCounter {
+  id        String   @id @default(uuid())
+  shopId    String   @unique @map("shop_id")
+  nextValue Int      @default(1) @map("next_value")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@map("order_number_counters")
+}
+
+model Order {
+  id              String          @id @default(uuid())
+  shopId          String          @map("shop_id")
+  customerId      String?         @map("customer_id")
+  orderNumber     String          @map("order_number")
+  status          OrderStatus     @default(NEW)
+  fulfillmentType FulfillmentType @map("fulfillment_type")
+  scheduledAt     DateTime        @map("scheduled_at")
+  deliveryAddress String?         @map("delivery_address")
+  subtotal        Decimal         @db.Decimal(14, 2)
+  discount        Decimal         @default(0) @db.Decimal(14, 2)
+  total           Decimal         @db.Decimal(14, 2)
+  paidAmount      Decimal         @default(0) @map("paid_amount") @db.Decimal(14, 2)
+  remainingAmount Decimal         @default(0) @map("remaining_amount") @db.Decimal(14, 2)
+  note            String?
+  cancelReason    String?         @map("cancel_reason")
+  createdByUserId String          @map("created_by_user_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  completedAt     DateTime?       @map("completed_at")
+  cancelledAt     DateTime?       @map("cancelled_at")
+  shop            Shop            @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  customer        Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdBy       User            @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  items           OrderItem[]
+
+  @@unique([shopId, orderNumber])
+  @@index([shopId])
+  @@index([shopId, status])
+  @@index([shopId, scheduledAt])
+  @@index([shopId, customerId])
+  @@index([shopId, fulfillmentType])
+  @@index([createdByUserId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                  String   @id @default(uuid())
+  orderId             String   @map("order_id")
+  productId           String?  @map("product_id")
+  productNameSnapshot String   @map("product_name_snapshot")
+  quantity            Decimal  @db.Decimal(12, 3)
+  unitPrice           Decimal  @map("unit_price") @db.Decimal(14, 2)
+  costPriceSnapshot   Decimal? @map("cost_price_snapshot") @db.Decimal(14, 2)
+  lineTotal           Decimal  @map("line_total") @db.Decimal(14, 2)
+  note                String?
+  order               Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product             Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
 }
 
 model AuthSession {

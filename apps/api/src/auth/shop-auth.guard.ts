@@ -17,6 +17,10 @@ export class ShopAuthGuard implements CanActivate {
     }
 
     request.user = await this.authService.getShopUserByToken(shopToken);
+    if (request.user.mustChangePassword) {
+      throw new ForbiddenException(authMessages.forbidden);
+    }
+
     return true;
   }
 }

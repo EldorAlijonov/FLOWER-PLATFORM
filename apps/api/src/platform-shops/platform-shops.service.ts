@@ -20,123 +20,54 @@ export class PlatformShopsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async getDashboard(platformUserId: string) {
-    await this.createSubscriptionWarnings();
+  async getDashboard() {
     const thirtyDaysAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 30);
-    const sevenDaysFromNow = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7);
     const [
       totalShops,
       activeShops,
       blockedShops,
       archivedShops,
-      expiringSubscriptions,
-      expiredSubscriptions,
-      unreadImportantNotifications,
       createdLast30Days,
       planGroups,
       recentShops,
-      expiringSubscriptionShops,
       recentAudit,
-      importantNotifications,
     ] = await Promise.all([
-      this.prisma.shop.count({ where: { status: { not: 'ARCHIVED' } } }),
+      this.prisma.shop.count(),
       this.prisma.shop.count({ where: { status: 'ACTIVE' } }),
       this.prisma.shop.count({ where: { status: 'BLOCKED' } }),
       this.prisma.shop.count({ where: { status: 'ARCHIVED' } }),
-      this.prisma.shop.count({
-        where: {
-          status: { not: 'ARCHIVED' },
-          subscriptionStatus: 'ACTIVE',
-          subscriptionEndAt: { gte: new Date(), lte: sevenDaysFromNow },
-        },
-      }),
-      this.prisma.shop.count({
-        where: {
-          status: { not: 'ARCHIVED' },
-          OR: [{ subscriptionStatus: 'EXPIRED' }, { subscriptionEndAt: { lt: new Date() } }],
-        },
-      }),
-      this.prisma.notification.count({
-        where: { platformUserId, isRead: false, isArchived: false, isImportant: true },
-      }),
       this.prisma.shop.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
       this.prisma.shop.groupBy({
         by: ['plan'],
-        where: { status: { not: 'ARCHIVED' } },
         _count: { id: true },
       }),
       this.prisma.shop.findMany({
-        where: { status: { not: 'ARCHIVED' } },
         orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: this.shopListSelect(),
-      }),
-      this.prisma.shop.findMany({
-        where: {
-          status: { not: 'ARCHIVED' },
-          subscriptionStatus: 'ACTIVE',
-          subscriptionEndAt: { gte: new Date(), lte: sevenDaysFromNow },
-        },
-        orderBy: { subscriptionEndAt: 'asc' },
-        take: 5,
+        take: 10,
         select: this.shopListSelect(),
       }),
       this.prisma.auditLog.findMany({
         orderBy: { createdAt: 'desc' },
-        take: 5,
+        take: 10,
         select: this.auditLogSelect(),
-      }),
-      this.prisma.notification.findMany({
-        where: {
-          platformUserId,
-          isArchived: false,
-          OR: [{ isImportant: true }, { type: { in: ['WARNING', 'ERROR'] } }],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: {
-          id: true,
-          type: true,
-          category: true,
-          title: true,
-          message: true,
-          actionUrl: true,
-          actionLabel: true,
-          isRead: true,
-          isImportant: true,
-          isArchived: true,
-          createdAt: true,
-          readAt: true,
-          archivedAt: true,
-          metadata: true,
-          shop: { select: { id: true, name: true } },
-        },
       }),
     ]);
 
     return {
-      totalShops,
-      activeShops,
-      blockedShops,
-      archivedShops,
-      expiringSubscriptions,
-      expiredSubscriptions,
-      unreadImportantNotifications,
-      createdLast30Days,
+      shops: {
+        total: totalShops,
+        active: activeShops,
+        blocked: blockedShops,
+        archived: archivedShops,
+        createdLast30Days,
+      },
       plans: {
         START: planGroups.find((group) => group.plan === 'START')?._count.id ?? 0,
         BUSINESS: planGroups.find((group) => group.plan === 'BUSINESS')?._count.id ?? 0,
         PRO: planGroups.find((group) => group.plan === 'PRO')?._count.id ?? 0,
       },
       recentShops: recentShops.map(this.serializeShop),
-      expiringSubscriptionShops: expiringSubscriptionShops.map(this.serializeShop),
-      recentAudit: recentAudit.map((log) => this.serializeAuditLog(log)),
-      importantNotifications: importantNotifications.map((notification) => ({
-        ...notification,
-        createdAt: notification.createdAt.toISOString(),
-        readAt: notification.readAt?.toISOString() ?? null,
-        archivedAt: notification.archivedAt?.toISOString() ?? null,
-      })),
+      recentActivity: recentAudit.map((log) => this.serializeAuditLog(log)),
     };
   }
 
@@ -146,7 +77,7 @@ export class PlatformShopsService {
       this.prisma.auditLog.count({ where }),
       this.prisma.auditLog.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: query.sort === 'oldest' ? 'asc' : 'desc' },
         skip: (query.page - 1) * query.limit,
         take: query.limit,
         select: this.auditLogSelect(),
@@ -788,15 +719,17 @@ export class PlatformShopsService {
     }
 
     if (query.from || query.to) {
+      const toDate = query.to ? endOfDay(query.to) : undefined;
       filters.push({
         createdAt: {
           gte: query.from,
-          lte: query.to,
+          lte: toDate,
         },
       });
     }
 
     if (query.q) {
+      const matchingActions = auditActionsForSearch(query.q);
       filters.push({
         OR: [
           { action: { contains: query.q, mode: 'insensitive' } },
@@ -805,6 +738,7 @@ export class PlatformShopsService {
           { platformUser: { login: { contains: query.q, mode: 'insensitive' } } },
           { user: { fullName: { contains: query.q, mode: 'insensitive' } } },
           { user: { login: { contains: query.q, mode: 'insensitive' } } },
+          ...(matchingActions.length > 0 ? [{ action: { in: matchingActions } }] : []),
         ],
       });
     }
@@ -1020,6 +954,8 @@ export class PlatformShopsService {
     if (action === 'SHOP_SESSIONS_REVOKED') return `${shopName} sessiyalari bekor qilindi.`;
     if (action === 'SUBSCRIPTION_UPDATED' || action === 'SHOP_SUBSCRIPTION_UPDATED')
       return `${shopName} obuna holati yangilandi.`;
+    if (action === 'PLATFORM_PASSWORD_CHANGED') return "Platform paroli o'zgartirildi.";
+    if (action === 'SESSION_REVOKED') return 'Platform sessiyasi bekor qilindi.';
 
     return action;
   }
@@ -1059,4 +995,37 @@ function createTemporaryPassword() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
   const chars = Array.from({ length: 10 }, () => alphabet[randomInt(0, alphabet.length)]);
   return `${chars.slice(0, 5).join('')}-${chars.slice(5).join('')}`;
+}
+
+function endOfDay(value: Date) {
+  const next = new Date(value);
+  next.setUTCHours(23, 59, 59, 999);
+  return next;
+}
+
+function auditActionsForSearch(query: string) {
+  const normalized = query.toLowerCase();
+  const labels: Record<string, string[]> = {
+    SHOP_CREATED: ["do'kon yaratildi", 'dokon yaratildi', 'yaratildi', 'created'],
+    SHOP_UPDATED: ["do'kon tahrirlandi", 'dokon tahrirlandi', 'yangilandi', 'updated'],
+    SHOP_BLOCKED: ["do'kon bloklandi", 'dokon bloklandi', 'bloklandi', 'blocked'],
+    SHOP_UNBLOCKED: ["do'kon faollashtirildi", 'dokon faollashtirildi', 'faollashtirildi', 'unblocked'],
+    SHOP_ARCHIVED: ["do'kon arxivlandi", 'dokon arxivlandi', 'arxivlandi', 'archived'],
+    SHOP_UNARCHIVED: ["do'kon arxivdan chiqarildi", 'arxivdan chiqarildi', 'unarchived'],
+    OWNER_PASSWORD_RESET: ['owner paroli reset qilindi', 'parol reset', 'password reset'],
+    SHOP_SESSIONS_REVOKED: ['sessiyalar bekor qilindi', 'session revoked'],
+    SUBSCRIPTION_UPDATED: ['obuna yangilandi', 'subscription updated'],
+    PLATFORM_LOGIN_SUCCESS: ['platform login', 'kirish muvaffaqiyatli'],
+    PLATFORM_LOGIN_FAILED: ['login muvaffaqiyatsiz', "noto'g'ri parol"],
+    PLATFORM_LOGIN_CHANGED: ["login o'zgartirildi", 'login changed'],
+    PLATFORM_PASSWORD_CHANGED: ["platform paroli o'zgartirildi", 'password changed'],
+    SESSION_REVOKED: ['sessiya bekor qilindi', 'session revoked'],
+  };
+
+  return Object.entries(labels)
+    .filter(([action, values]) =>
+      action.toLowerCase().includes(normalized) ||
+      values.some((value) => value.includes(normalized)),
+    )
+    .map(([action]) => action);
 }

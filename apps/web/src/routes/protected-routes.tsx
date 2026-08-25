@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate } from 'react-router-dom';
 import { NotificationRealtimeProvider } from '../components/notifications/NotificationRealtimeProvider';
 import { apiClient } from '../lib/api-client';
+import { CurrentShopProvider } from '../lib/current-shop';
+import { AppLayout } from '../layouts/app-layout';
 import { ServiceLayout } from '../layouts/ServiceLayout';
-import { AppHomePage } from '../pages/app-home-page';
 
 function LoadingScreen() {
   return (
@@ -43,11 +44,9 @@ export function ProtectedShopRoute() {
   }
 
   return (
-    <AppHomePage
-      loggingOut={logoutMutation.isPending}
-      onLogout={() => logoutMutation.mutate()}
-      user={meQuery.data.user}
-    />
+    <CurrentShopProvider>
+      <AppLayout loggingOut={logoutMutation.isPending} onLogout={() => logoutMutation.mutate()} />
+    </CurrentShopProvider>
   );
 }
 

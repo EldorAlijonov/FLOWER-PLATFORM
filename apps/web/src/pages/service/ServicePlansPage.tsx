@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { CreditCard } from 'lucide-react';
 import { apiClient } from '../../lib/api-client';
 
 export function ServicePlansPage() {
@@ -17,14 +18,14 @@ export function ServicePlansPage() {
         </p>
       </section>
 
-      {plansQuery.isLoading ? <p className="text-sm text-ink-500">Yuklanmoqda...</p> : null}
+      {plansQuery.isLoading ? <PlansSkeleton /> : null}
       {plansQuery.isError ? (
-        <p className="rounded-md border border-petal-100 bg-petal-50 p-3 text-sm text-petal-700">
-          Tariflarni yuklab bo'lmadi.
-        </p>
+        <ErrorState onRetry={() => void plansQuery.refetch()} />
       ) : null}
 
-      {plansQuery.data ? (
+      {plansQuery.data && plansQuery.data.plans.length === 0 ? <EmptyState /> : null}
+
+      {plansQuery.data && plansQuery.data.plans.length > 0 ? (
         <>
           <section className="grid gap-4 md:grid-cols-3">
             {plansQuery.data.plans.map((plan) => (
@@ -75,5 +76,47 @@ export function ServicePlansPage() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function PlansSkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true">
+      <section className="grid gap-4 md:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div className="h-72 animate-pulse rounded-md bg-ink-100" key={index} />
+        ))}
+      </section>
+      <div className="h-32 animate-pulse rounded-md bg-ink-100" />
+    </div>
+  );
+}
+
+function EmptyState() {
+  return (
+    <section className="rounded-md border border-ink-200 bg-[#dfe8df] p-6 text-center shadow-sm">
+      <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-[#cbd9ce] text-ink-500">
+        <CreditCard aria-hidden="true" size={22} />
+      </span>
+      <p className="mt-3 font-semibold text-ink-950">Tariflar topilmadi.</p>
+      <p className="mt-1 text-sm text-ink-500">
+        Plan konfiguratsiyasi backenddan qaytganda shu yerda ko'rinadi.
+      </p>
+    </section>
+  );
+}
+
+function ErrorState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <section className="rounded-md border border-petal-100 bg-petal-50 p-6 text-center shadow-sm">
+      <p className="font-semibold text-petal-700">Tariflarni yuklab bo'lmadi.</p>
+      <button
+        className="mt-4 h-10 rounded-md border border-petal-200 bg-[#dfe8df] px-4 text-sm font-semibold text-petal-700 hover:bg-petal-50"
+        onClick={onRetry}
+        type="button"
+      >
+        Qayta urinish
+      </button>
+    </section>
   );
 }
