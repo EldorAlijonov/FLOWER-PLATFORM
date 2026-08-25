@@ -520,6 +520,22 @@ export type PlatformAuditLog = {
   description: string;
 };
 
+export type PlatformAuditAction =
+  | 'SHOP_CREATED'
+  | 'SHOP_UPDATED'
+  | 'SHOP_BLOCKED'
+  | 'SHOP_UNBLOCKED'
+  | 'SHOP_ARCHIVED'
+  | 'SHOP_UNARCHIVED'
+  | 'OWNER_PASSWORD_RESET'
+  | 'SHOP_SESSIONS_REVOKED'
+  | 'SUBSCRIPTION_UPDATED'
+  | 'PLATFORM_LOGIN_SUCCESS'
+  | 'PLATFORM_LOGIN_FAILED'
+  | 'PLATFORM_LOGIN_CHANGED'
+  | 'PLATFORM_PASSWORD_CHANGED'
+  | 'SESSION_REVOKED';
+
 export type PlatformNotification = {
   id: string;
   type: NotificationType;
@@ -559,10 +575,11 @@ export type ListPlatformAuditQuery = {
   page?: number;
   limit?: number;
   q?: string;
-  action?: string;
+  action?: PlatformAuditAction;
   shopId?: string;
   from?: string;
   to?: string;
+  sort?: 'newest' | 'oldest';
 };
 
 export type UpdateShopSubscriptionBody = {

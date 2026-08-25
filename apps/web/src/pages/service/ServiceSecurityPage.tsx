@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldAlert, XCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { useToast } from '../../components/notifications/ToastProvider';
 import { ServiceConfirmModal } from '../../components/service/ServiceConfirmModal';
 import { apiClient } from '../../lib/api-client';
 
@@ -9,6 +10,7 @@ type ConfirmAction = { type: 'session'; id: string } | { type: 'others' } | null
 
 export function ServiceSecurityPage() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const securityQuery = useQuery({
     queryKey: ['platform-security-center'],
@@ -17,19 +19,23 @@ export function ServiceSecurityPage() {
   });
   const revokeSessionMutation = useMutation({
     mutationFn: (id: string) => apiClient.platformSecurity.revokeSession(id),
-    onSuccess: async () => {
+    onSuccess: async (data) => {
+      toast.success({ title: `${data.revoked} ta sessiya bekor qilindi.` });
       setConfirmAction(null);
       await queryClient.invalidateQueries({ queryKey: ['platform-security-center'] });
       await queryClient.invalidateQueries({ queryKey: ['platform-security'] });
     },
+    onError: () => toast.error({ title: "Sessiyani bekor qilib bo'lmadi." }),
   });
   const revokeOthersMutation = useMutation({
     mutationFn: () => apiClient.platformSecurity.revokeOtherSessions(),
-    onSuccess: async () => {
+    onSuccess: async (data) => {
+      toast.success({ title: `${data.revoked} ta boshqa sessiya bekor qilindi.` });
       setConfirmAction(null);
       await queryClient.invalidateQueries({ queryKey: ['platform-security-center'] });
       await queryClient.invalidateQueries({ queryKey: ['platform-security'] });
     },
+    onError: () => toast.error({ title: "Boshqa sessiyalarni bekor qilib bo'lmadi." }),
   });
 
   function confirmCurrentAction() {
@@ -60,9 +66,7 @@ export function ServiceSecurityPage() {
 
       {securityQuery.isLoading ? <p className="text-sm text-ink-500">Yuklanmoqda...</p> : null}
       {securityQuery.isError ? (
-        <p className="rounded-md border border-petal-100 bg-petal-50 p-3 text-sm text-petal-700">
-          Xavfsizlik ma'lumotlarini yuklab bo'lmadi.
-        </p>
+        <ErrorState onRetry={() => void securityQuery.refetch()} />
       ) : null}
 
       {data ? (
@@ -102,6 +106,9 @@ export function ServiceSecurityPage() {
                   </button>
                 </div>
               ))}
+              {data.sessions.length === 0 ? (
+                <p className="px-4 py-6 text-center text-sm text-ink-500">Platform sessiya topilmadi.</p>
+              ) : null}
             </div>
           </section>
 
@@ -115,6 +122,9 @@ export function ServiceSecurityPage() {
                   </p>
                 </div>
               ))}
+              {data.failedLogins.length === 0 ? (
+                <p className="py-3 text-sm text-ink-500">Failed login urinishlari yo'q.</p>
+              ) : null}
             </Panel>
             <Panel title="Security notificationlar">
               {data.securityNotifications.map((notification) => (
@@ -123,6 +133,9 @@ export function ServiceSecurityPage() {
                   <p className="mt-1 text-ink-600">{notification.message}</p>
                 </div>
               ))}
+              {data.securityNotifications.length === 0 ? (
+                <p className="py-3 text-sm text-ink-500">Security notificationlar yo'q.</p>
+              ) : null}
             </Panel>
           </section>
         </>
@@ -152,6 +165,21 @@ function Summary({ label, value }: { label: string; value: string }) {
       <p className="text-sm text-ink-500">{label}</p>
       <p className="mt-2 text-2xl font-semibold text-ink-950">{value}</p>
     </article>
+  );
+}
+
+function ErrorState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <section className="rounded-md border border-petal-100 bg-petal-50 p-6 text-center shadow-sm">
+      <p className="font-semibold text-petal-700">Xavfsizlik ma'lumotlarini yuklab bo'lmadi.</p>
+      <button
+        className="mt-4 h-10 rounded-md border border-petal-200 bg-[#dfe8df] px-4 text-sm font-semibold text-petal-700 hover:bg-petal-50"
+        onClick={onRetry}
+        type="button"
+      >
+        Qayta urinish
+      </button>
+    </section>
   );
 }
 

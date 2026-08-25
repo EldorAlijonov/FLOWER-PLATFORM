@@ -18,11 +18,9 @@ export function ServiceSystemPage() {
         <p className="mt-1 text-sm text-ink-500">Platform backend va asosiy servislar holati.</p>
       </section>
 
-      {healthQuery.isLoading ? <p className="text-sm text-ink-500">Tekshirilmoqda...</p> : null}
+      {healthQuery.isLoading ? <SystemSkeleton /> : null}
       {healthQuery.isError ? (
-        <p className="rounded-md border border-petal-100 bg-petal-50 p-3 text-sm text-petal-700">
-          Tizim holatini tekshirib bo'lmadi.
-        </p>
+        <ErrorState onRetry={() => void healthQuery.refetch()} />
       ) : null}
 
       {health ? (
@@ -49,6 +47,34 @@ export function ServiceSystemPage() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function SystemSkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true">
+      <section className="grid gap-4 sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div className="h-32 animate-pulse rounded-md bg-ink-100" key={index} />
+        ))}
+      </section>
+      <div className="h-56 animate-pulse rounded-md bg-ink-100" />
+    </div>
+  );
+}
+
+function ErrorState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <section className="rounded-md border border-petal-100 bg-petal-50 p-6 text-center shadow-sm">
+      <p className="font-semibold text-petal-700">Tizim holatini tekshirib bo'lmadi.</p>
+      <button
+        className="mt-4 h-10 rounded-md border border-petal-200 bg-[#dfe8df] px-4 text-sm font-semibold text-petal-700 hover:bg-petal-50"
+        onClick={onRetry}
+        type="button"
+      >
+        Qayta urinish
+      </button>
+    </section>
   );
 }
 

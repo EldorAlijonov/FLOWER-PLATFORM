@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Eye, EyeOff, PanelLeft, PanelRight } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
+import { useToast } from '../../components/notifications/ToastProvider';
 import { apiClient } from '../../lib/api-client';
 import { useServiceMenuPreferences } from '../../lib/service-menu-preferences';
 
@@ -12,6 +13,7 @@ type LoginErrors = Partial<Record<'login' | 'currentPassword' | 'form', string>>
 
 export function ServiceSettingsPage() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const { preferences, setPreferences } = useServiceMenuPreferences();
   const [openGroups, setOpenGroups] = useState({
     profile: false,
@@ -32,7 +34,6 @@ export function ServiceSettingsPage() {
   });
   const [errors, setErrors] = useState<PasswordErrors>({});
   const [show, setShow] = useState<Record<string, boolean>>({});
-  const [notice, setNotice] = useState<string | null>(null);
   const profileQuery = useQuery({
     queryKey: ['platform-profile'],
     queryFn: () => apiClient.platformAuth.profile(),
@@ -48,22 +49,30 @@ export function ServiceSettingsPage() {
     onSuccess: async () => {
       setValues({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setErrors({});
-      setNotice("Parol yangilandi. Boshqa platform sessiyalar bekor qilindi.");
+      toast.success({ title: 'Parol yangilandi.', message: 'Boshqa platform sessiyalar bekor qilindi.' });
       await queryClient.invalidateQueries({ queryKey: ['platform-security'] });
     },
-    onError: (error) => setErrors(getApiFieldErrors(error)),
+    onError: (error) => {
+      const nextErrors = getApiFieldErrors(error);
+      setErrors(nextErrors);
+      if (nextErrors.form) toast.error({ title: nextErrors.form });
+    },
   });
   const loginMutation = useMutation({
     mutationFn: () => apiClient.platformAuth.changeLogin(loginValues),
     onSuccess: async (data) => {
       setLoginValues({ login: data.user.login, currentPassword: '' });
       setLoginErrors({});
-      setNotice("Login yangilandi.");
+      toast.success({ title: 'Login yangilandi.' });
       await queryClient.invalidateQueries({ queryKey: ['platform-profile'] });
       await queryClient.invalidateQueries({ queryKey: ['auth-me'] });
       await queryClient.invalidateQueries({ queryKey: ['platform-audit'] });
     },
-    onError: (error) => setLoginErrors(getApiFieldErrors(error)),
+    onError: (error) => {
+      const nextErrors = getApiFieldErrors(error);
+      setLoginErrors(nextErrors);
+      if (nextErrors.form) toast.error({ title: nextErrors.form });
+    },
   });
 
   useEffect(() => {
@@ -111,18 +120,18 @@ export function ServiceSettingsPage() {
         <p className="mt-1 text-sm text-ink-500">Service Admin profil va xavfsizlik sozlamalari.</p>
       </section>
 
-      {notice ? (
-        <div className="rounded-md border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800">
-          {notice}
-        </div>
-      ) : null}
-
       <AccordionSection
         onToggle={() => toggleGroup('profile')}
         open={openGroups.profile}
         title="Profil"
       >
-        {profileQuery.isLoading ? <p className="mt-3 text-sm text-ink-500">Yuklanmoqda...</p> : null}
+        {profileQuery.isLoading ? <SectionSkeleton /> : null}
+        {profileQuery.isError ? (
+          <InlineError
+            message="Profil ma'lumotlarini yuklab bo'lmadi."
+            onRetry={() => void profileQuery.refetch()}
+          />
+        ) : null}
         {profileQuery.data ? (
           <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <Info label="Login" value={profileQuery.data.user.login} />
@@ -258,6 +267,13 @@ export function ServiceSettingsPage() {
         title="Faol sessiyalar"
       >
         <div className="mt-4 divide-y divide-ink-200 text-sm">
+          {securityQuery.isLoading ? <SectionSkeleton /> : null}
+          {securityQuery.isError ? (
+            <InlineError
+              message="Sessiyalarni yuklab bo'lmadi."
+              onRetry={() => void securityQuery.refetch()}
+            />
+          ) : null}
           {securityQuery.data?.sessions.map((session) => (
             <div className="grid gap-2 py-3 sm:grid-cols-[1fr_8rem_6rem]" key={session.id}>
               <div>
@@ -272,8 +288,32 @@ export function ServiceSettingsPage() {
               <p className="text-ink-500">{session.current ? 'Current' : '-'}</p>
             </div>
           ))}
+          {securityQuery.data?.sessions.length === 0 ? (
+            <p className="py-3 text-sm text-ink-500">Faol platform sessiya topilmadi.</p>
+          ) : null}
         </div>
       </AccordionSection>
+    </div>
+  );
+}
+
+function SectionSkeleton() {
+  return (
+    <div className="mt-4 space-y-2" aria-busy="true">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <div className="h-12 animate-pulse rounded-md bg-ink-100" key={index} />
+      ))}
+    </div>
+  );
+}
+
+function InlineError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="mt-4 rounded-md border border-petal-100 bg-petal-50 p-3 text-sm text-petal-700">
+      <p className="font-semibold">{message}</p>
+      <button className="mt-2 font-semibold" onClick={onRetry} type="button">
+        Qayta urinish
+      </button>
     </div>
   );
 }

@@ -11,6 +11,23 @@ export const shopSortInputValues = [
   'name_az',
   'name_za',
 ] as const;
+export const platformAuditActionValues = [
+  'SHOP_CREATED',
+  'SHOP_UPDATED',
+  'SHOP_BLOCKED',
+  'SHOP_UNBLOCKED',
+  'SHOP_ARCHIVED',
+  'SHOP_UNARCHIVED',
+  'OWNER_PASSWORD_RESET',
+  'SHOP_SESSIONS_REVOKED',
+  'SUBSCRIPTION_UPDATED',
+  'PLATFORM_LOGIN_SUCCESS',
+  'PLATFORM_LOGIN_FAILED',
+  'PLATFORM_LOGIN_CHANGED',
+  'PLATFORM_PASSWORD_CHANGED',
+  'SESSION_REVOKED',
+] as const;
+export const platformAuditSortValues = ['newest', 'oldest'] as const;
 export const maxPlatformShopListLimit = 100;
 export const maxPlatformAuditListLimit = 100;
 
@@ -76,11 +93,17 @@ export const listPlatformAuditQuerySchema = z.object({
     .min(1)
     .max(maxPlatformAuditListLimit)
     .default(20),
-  q: z.string().trim().max(120).optional(),
-  action: z.string().trim().max(80).optional(),
+  q: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((value) => (value.length > 0 ? value : undefined))
+    .optional(),
+  action: z.enum(platformAuditActionValues).optional(),
   shopId: z.string().uuid().optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
+  sort: z.enum(platformAuditSortValues).default('newest'),
 });
 
 export type ListPlatformAuditQuery = z.infer<typeof listPlatformAuditQuerySchema>;

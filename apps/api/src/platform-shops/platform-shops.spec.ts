@@ -2,7 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { AuthSessionScope } from '@prisma/client';
 import { PlatformAuthGuard } from '../auth/platform-auth.guard';
 import { PlatformShopsService } from './platform-shops.service';
-import { listPlatformShopsQuerySchema } from './platform-shops.dto';
+import { listPlatformAuditQuerySchema, listPlatformShopsQuerySchema } from './platform-shops.dto';
 
 function assert(condition: unknown, message: string) {
   if (!condition) {
@@ -31,10 +31,12 @@ function makeShop(overrides: Record<string, unknown> = {}) {
 
 function mockService() {
   const calls: Record<string, unknown[]> = {
+    shopCreate: [],
     shopCount: [],
     shopFindMany: [],
     shopGroupBy: [],
     shopUpdate: [],
+    auditCount: [],
     auditFindMany: [],
     sessionUpdateMany: [],
     auditCreate: [],
@@ -62,6 +64,10 @@ function mockService() {
         calls.shopFindMany.push(args);
         return shops;
       },
+      create: async (args: unknown) => {
+        calls.shopCreate.push(args);
+        return shop;
+      },
       findUnique: async () => shop,
       groupBy: async (args: unknown) => {
         calls.shopGroupBy.push(args);
@@ -79,6 +85,15 @@ function mockService() {
     user: {
       findFirst: async () => ({ id: 'owner-a', login: 'dinora' }),
       findMany: async () => [{ id: 'owner-a' }],
+      create: async () => ({
+        id: 'owner-a',
+        shopId: 'shop-a',
+        fullName: 'Dinora',
+        login: 'dinora',
+        role: 'OWNER',
+        status: 'ACTIVE',
+        mustChangePassword: true,
+      }),
       update: async () => ({ id: 'owner-a' }),
       findUnique: async () => null,
       updateMany: async () => ({ count: 1 }),
@@ -94,6 +109,10 @@ function mockService() {
       },
     },
     auditLog: {
+      count: async (args: unknown) => {
+        calls.auditCount.push(args);
+        return 2;
+      },
       findMany: async (args: unknown) => {
         calls.auditFindMany.push(args);
         return [
@@ -238,6 +257,50 @@ async function testDashboardRealCountsAndSafeResponse() {
   assert(!/password|passwordHash|temporaryPassword|sessionToken|cookie|secret/i.test(responseText), 'dashboard response has no secrets');
 }
 
+async function testAuditListQueryContract() {
+  const { service, calls } = mockService();
+  const result = await service.listAuditLogs({
+    page: 3,
+    limit: 20,
+    q: 'bloklandi',
+    action: 'SHOP_BLOCKED',
+    shopId: '7d47b419-85ea-4c7d-9a28-31d74c2872f7',
+    from: new Date('2026-08-01T00:00:00.000Z'),
+    to: new Date('2026-08-24T00:00:00.000Z'),
+    sort: 'oldest',
+  });
+  const args = calls.auditFindMany[0] as {
+    skip: number;
+    take: number;
+    orderBy: { createdAt: string };
+    where: { AND: unknown[] };
+  };
+  const whereText = JSON.stringify(args.where);
+
+  assert(result.pagination.page === 3, 'audit pagination page is returned');
+  assert(result.pagination.limit === 20, 'audit pagination limit is returned');
+  assert(result.pagination.total === 2, 'audit pagination total is returned');
+  assert(args.skip === 40, 'audit pagination skip is backend-driven');
+  assert(args.take === 20, 'audit pagination take respects limit');
+  assert(args.orderBy.createdAt === 'asc', 'audit oldest sort works');
+  assert(whereText.includes('SHOP_BLOCKED'), 'audit action filter is included');
+  assert(whereText.includes('7d47b419-85ea-4c7d-9a28-31d74c2872f7'), 'audit shop filter is included');
+  assert(whereText.includes('2026-08-01'), 'audit from date is included');
+  assert(whereText.includes('2026-08-24T23:59:59.999Z'), 'audit to date is inclusive');
+  assert(whereText.includes('bloklandi'), 'audit search text is included');
+}
+
+function testAuditQueryValidation() {
+  const badLimit = listPlatformAuditQuerySchema.safeParse({ limit: '101' });
+  const badAction = listPlatformAuditQuerySchema.safeParse({ action: 'PASSWORD_LEAKED' });
+  const parsed = listPlatformAuditQuerySchema.parse({ q: '  dinora  ', sort: 'oldest' });
+
+  assert(!badLimit.success, 'audit limit above 100 is rejected');
+  assert(!badAction.success, 'unknown audit action is rejected');
+  assert(parsed.q === 'dinora', 'audit search query is trimmed');
+  assert(parsed.sort === 'oldest', 'audit oldest sort is accepted');
+}
+
 async function testBlockUnblockArchiveAndResetSafety() {
   const { service, calls } = mockService();
 
@@ -264,13 +327,60 @@ async function testBlockUnblockArchiveAndResetSafety() {
   );
 }
 
+async function testShopAuditEventsRecordedOnce() {
+  const { service, calls } = mockService();
+
+  await service.createShop(
+    {
+      name: 'New Flowers',
+      ownerName: 'Dinora',
+      phone: '+998 90 123 45 67',
+      login: 'new-owner',
+      plan: 'BUSINESS',
+    },
+    'platform-a',
+  );
+  await service.updateShop('shop-a', { name: 'Updated Flowers' }, 'platform-a');
+  await service.blockShop('shop-a', 'platform-a');
+  await service.unblockShop('shop-a', 'platform-a');
+  await service.archiveShop('shop-a', 'platform-a');
+  await service.resetOwnerPassword('shop-a', 'platform-a');
+
+  const actions = calls.auditCreate.map(
+    (args) =>
+      (args as { data: { action: string; metadata?: Record<string, unknown> } }).data.action,
+  );
+
+  for (const action of [
+    'SHOP_CREATED',
+    'SHOP_UPDATED',
+    'SHOP_BLOCKED',
+    'SHOP_UNBLOCKED',
+    'SHOP_ARCHIVED',
+    'OWNER_PASSWORD_RESET',
+  ]) {
+    assert(
+      actions.filter((item) => item === action).length === 1,
+      `${action} audit event is recorded exactly once`,
+    );
+  }
+
+  assert(
+    !calls.auditCreate.some((args) => /temporaryPassword|passwordHash|sessionToken|cookie|secret/i.test(JSON.stringify(args))),
+    'audit event metadata does not contain secrets',
+  );
+}
+
 async function run() {
   await testPaginationSearchFiltersAndSorting();
   testQueryValidationAndAliases();
   await testPlatformAdminCanAccessPlatformGuard();
   await testShopUserGetsForbiddenFromPlatformGuard();
   await testDashboardRealCountsAndSafeResponse();
+  testAuditQueryValidation();
+  await testAuditListQueryContract();
   await testBlockUnblockArchiveAndResetSafety();
+  await testShopAuditEventsRecordedOnce();
   console.log('Platform shops tests passed.');
 }
 

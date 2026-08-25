@@ -77,7 +77,7 @@ export class PlatformShopsService {
       this.prisma.auditLog.count({ where }),
       this.prisma.auditLog.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: query.sort === 'oldest' ? 'asc' : 'desc' },
         skip: (query.page - 1) * query.limit,
         take: query.limit,
         select: this.auditLogSelect(),
@@ -719,15 +719,17 @@ export class PlatformShopsService {
     }
 
     if (query.from || query.to) {
+      const toDate = query.to ? endOfDay(query.to) : undefined;
       filters.push({
         createdAt: {
           gte: query.from,
-          lte: query.to,
+          lte: toDate,
         },
       });
     }
 
     if (query.q) {
+      const matchingActions = auditActionsForSearch(query.q);
       filters.push({
         OR: [
           { action: { contains: query.q, mode: 'insensitive' } },
@@ -736,6 +738,7 @@ export class PlatformShopsService {
           { platformUser: { login: { contains: query.q, mode: 'insensitive' } } },
           { user: { fullName: { contains: query.q, mode: 'insensitive' } } },
           { user: { login: { contains: query.q, mode: 'insensitive' } } },
+          ...(matchingActions.length > 0 ? [{ action: { in: matchingActions } }] : []),
         ],
       });
     }
@@ -951,6 +954,8 @@ export class PlatformShopsService {
     if (action === 'SHOP_SESSIONS_REVOKED') return `${shopName} sessiyalari bekor qilindi.`;
     if (action === 'SUBSCRIPTION_UPDATED' || action === 'SHOP_SUBSCRIPTION_UPDATED')
       return `${shopName} obuna holati yangilandi.`;
+    if (action === 'PLATFORM_PASSWORD_CHANGED') return "Platform paroli o'zgartirildi.";
+    if (action === 'SESSION_REVOKED') return 'Platform sessiyasi bekor qilindi.';
 
     return action;
   }
@@ -990,4 +995,37 @@ function createTemporaryPassword() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
   const chars = Array.from({ length: 10 }, () => alphabet[randomInt(0, alphabet.length)]);
   return `${chars.slice(0, 5).join('')}-${chars.slice(5).join('')}`;
+}
+
+function endOfDay(value: Date) {
+  const next = new Date(value);
+  next.setUTCHours(23, 59, 59, 999);
+  return next;
+}
+
+function auditActionsForSearch(query: string) {
+  const normalized = query.toLowerCase();
+  const labels: Record<string, string[]> = {
+    SHOP_CREATED: ["do'kon yaratildi", 'dokon yaratildi', 'yaratildi', 'created'],
+    SHOP_UPDATED: ["do'kon tahrirlandi", 'dokon tahrirlandi', 'yangilandi', 'updated'],
+    SHOP_BLOCKED: ["do'kon bloklandi", 'dokon bloklandi', 'bloklandi', 'blocked'],
+    SHOP_UNBLOCKED: ["do'kon faollashtirildi", 'dokon faollashtirildi', 'faollashtirildi', 'unblocked'],
+    SHOP_ARCHIVED: ["do'kon arxivlandi", 'dokon arxivlandi', 'arxivlandi', 'archived'],
+    SHOP_UNARCHIVED: ["do'kon arxivdan chiqarildi", 'arxivdan chiqarildi', 'unarchived'],
+    OWNER_PASSWORD_RESET: ['owner paroli reset qilindi', 'parol reset', 'password reset'],
+    SHOP_SESSIONS_REVOKED: ['sessiyalar bekor qilindi', 'session revoked'],
+    SUBSCRIPTION_UPDATED: ['obuna yangilandi', 'subscription updated'],
+    PLATFORM_LOGIN_SUCCESS: ['platform login', 'kirish muvaffaqiyatli'],
+    PLATFORM_LOGIN_FAILED: ['login muvaffaqiyatsiz', "noto'g'ri parol"],
+    PLATFORM_LOGIN_CHANGED: ["login o'zgartirildi", 'login changed'],
+    PLATFORM_PASSWORD_CHANGED: ["platform paroli o'zgartirildi", 'password changed'],
+    SESSION_REVOKED: ['sessiya bekor qilindi', 'session revoked'],
+  };
+
+  return Object.entries(labels)
+    .filter(([action, values]) =>
+      action.toLowerCase().includes(normalized) ||
+      values.some((value) => value.includes(normalized)),
+    )
+    .map(([action]) => action);
 }
