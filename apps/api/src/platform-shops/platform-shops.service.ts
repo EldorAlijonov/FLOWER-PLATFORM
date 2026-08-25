@@ -6,8 +6,10 @@ import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import type {
   CreatePlatformShopInput,
+  CreateServicePlanInput,
   ListPlatformAuditQuery,
   ListPlatformShopsQuery,
+  UpdateServicePlanInput,
   UpdateShopSubscriptionInput,
   UpdatePlatformShopInput,
 } from './platform-shops.dto';
@@ -110,7 +112,12 @@ export class PlatformShopsService {
   }
 
   async listPlans() {
-    const [planGroups, subscriptionGroups] = await Promise.all([
+    await this.ensureDefaultPlans();
+
+    const [plans, planGroups, subscriptionGroups] = await Promise.all([
+      this.prisma.servicePlan.findMany({
+        orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }],
+      }),
       this.prisma.shop.groupBy({
         by: ['plan'],
         where: { status: { not: 'ARCHIVED' } },
@@ -124,8 +131,17 @@ export class PlatformShopsService {
     ]);
 
     return {
-      plans: planDefinitions.map((plan) => ({
-        ...plan,
+      plans: plans.map((plan) => ({
+        id: plan.id,
+        code: plan.code,
+        name: plan.name,
+        description: plan.description,
+        isActive: plan.isActive,
+        maxBranches: plan.maxBranches,
+        maxUsers: plan.maxUsers,
+        features: arrayFromJson(plan.features),
+        createdAt: plan.createdAt.toISOString(),
+        updatedAt: plan.updatedAt.toISOString(),
         shopsCount: planGroups.find((group) => group.plan === plan.code)?._count.id ?? 0,
       })),
       subscriptionStatuses: {
@@ -139,6 +155,100 @@ export class PlatformShopsService {
           0,
       },
     };
+  }
+
+  async createPlan(input: CreateServicePlanInput, platformUserId: string) {
+    try {
+      const plan = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.servicePlan.create({
+          data: {
+            code: input.code,
+            name: input.name,
+            description: input.description,
+            maxBranches: input.maxBranches,
+            maxUsers: input.maxUsers,
+            features: input.features as Prisma.InputJsonValue,
+            isActive: input.isActive,
+          },
+        });
+
+        await this.recordAudit(tx, {
+          action: 'PLAN_CREATED',
+          entity: 'SERVICE_PLAN',
+          shopId: null,
+          platformUserId,
+          entityId: created.id,
+          metadata: { planCode: created.code, planName: created.name },
+        });
+
+        return created;
+      });
+
+      return this.serializePlan(plan, 0);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException({ errors: { code: 'Bu tarif kodi allaqachon mavjud.' } });
+      }
+
+      throw error;
+    }
+  }
+
+  async updatePlan(code: string, input: UpdateServicePlanInput, platformUserId: string) {
+    await this.ensurePlanExists(code);
+    const plan = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.servicePlan.update({
+        where: { code },
+        data: {
+          name: input.name,
+          description: input.description,
+          maxBranches: input.maxBranches,
+          maxUsers: input.maxUsers,
+          features: input.features ? (input.features as Prisma.InputJsonValue) : undefined,
+          isActive: input.isActive,
+        },
+      });
+
+      await this.recordAudit(tx, {
+        action: 'PLAN_UPDATED',
+        entity: 'SERVICE_PLAN',
+        shopId: null,
+        platformUserId,
+        entityId: updated.id,
+        metadata: { planCode: updated.code, planName: updated.name },
+      });
+
+      return updated;
+    });
+
+    const shopsCount = await this.countShopsForPlan(plan.code);
+
+    return this.serializePlan(plan, shopsCount);
+  }
+
+  async setPlanActive(code: string, isActive: boolean, platformUserId: string) {
+    await this.ensurePlanExists(code);
+    const plan = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.servicePlan.update({
+        where: { code },
+        data: { isActive },
+      });
+
+      await this.recordAudit(tx, {
+        action: isActive ? 'PLAN_ACTIVATED' : 'PLAN_DEACTIVATED',
+        entity: 'SERVICE_PLAN',
+        shopId: null,
+        platformUserId,
+        entityId: updated.id,
+        metadata: { planCode: updated.code, planName: updated.name },
+      });
+
+      return updated;
+    });
+
+    const shopsCount = await this.countShopsForPlan(plan.code);
+
+    return this.serializePlan(plan, shopsCount);
   }
 
   async listShops(query: ListPlatformShopsQuery) {
@@ -280,6 +390,13 @@ export class PlatformShopsService {
           select: this.ownerSelect(),
         });
 
+        await this.createSubscriptionSnapshot(tx, {
+          shopId: shop.id,
+          planCode: input.plan,
+          status: 'ACTIVE',
+          startDate: new Date(),
+        });
+
         await this.recordAudit(tx, {
           action: 'SHOP_CREATED',
           shopId: shop.id,
@@ -351,6 +468,7 @@ export class PlatformShopsService {
       const shop = await tx.shop.update({
         where: { id },
         data: {
+          plan: isLegacyShopPlan(input.planCode) ? input.planCode : undefined,
           subscriptionStatus: input.subscriptionStatus,
           subscriptionStartAt: input.subscriptionStartAt
             ? new Date(input.subscriptionStartAt)
@@ -362,11 +480,30 @@ export class PlatformShopsService {
         select: this.shopListSelect(),
       });
 
+      await this.createSubscriptionSnapshot(tx, {
+        shopId: id,
+        planCode: input.planCode ?? shop.plan,
+        status: input.subscriptionStatus,
+        startDate: input.subscriptionStartAt ? new Date(input.subscriptionStartAt) : null,
+        endDate: input.subscriptionEndAt ? new Date(input.subscriptionEndAt) : null,
+      });
+
       await this.recordAudit(tx, {
-        action: 'SUBSCRIPTION_UPDATED',
+        action:
+          input.subscriptionStatus === 'SUSPENDED'
+            ? 'SUBSCRIPTION_SUSPENDED'
+            : input.subscriptionEndAt
+              ? 'SUBSCRIPTION_EXTENDED'
+              : 'SUBSCRIPTION_CHANGED',
+        entity: 'SUBSCRIPTION',
         shopId: id,
         platformUserId,
-        metadata: { shopName: shop.name, subscriptionStatus: input.subscriptionStatus },
+        metadata: {
+          shopName: shop.name,
+          planCode: input.planCode ?? shop.plan,
+          subscriptionStatus: input.subscriptionStatus,
+          subscriptionEndAt: input.subscriptionEndAt ?? null,
+        },
       });
 
       return shop;
@@ -652,6 +789,10 @@ export class PlatformShopsService {
       filters.push({ plan: query.plan });
     }
 
+    if (query.subscriptionStatus) {
+      filters.push({ subscriptionStatus: query.subscriptionStatus });
+    }
+
     if (query.q) {
       filters.push({
         OR: [
@@ -746,22 +887,128 @@ export class PlatformShopsService {
     return filters.length > 0 ? { AND: filters } : {};
   }
 
+  private async ensureDefaultPlans() {
+    await Promise.all(
+      planDefinitions.map((plan) =>
+        this.prisma.servicePlan.upsert({
+          where: { code: plan.code },
+          create: {
+            code: plan.code,
+            name: plan.name,
+            description: plan.description,
+            maxBranches: plan.maxBranches,
+            maxUsers: plan.maxUsers,
+            features: [...plan.features],
+            isActive: plan.isActive,
+          },
+          update: {},
+        }),
+      ),
+    );
+  }
+
+  private async ensurePlanExists(code: string) {
+    const plan = await this.prisma.servicePlan.findUnique({
+      where: { code },
+      select: { id: true },
+    });
+
+    if (!plan) {
+      throw new NotFoundException({ message: 'Tarif topilmadi.' });
+    }
+
+    return plan;
+  }
+
+  private async findPlanId(tx: Prisma.TransactionClient, code: string) {
+    if (!('servicePlan' in tx)) return null;
+
+    const plan = await tx.servicePlan.findUnique({
+      where: { code },
+      select: { id: true },
+    });
+
+    return plan?.id ?? null;
+  }
+
+  private async createSubscriptionSnapshot(
+    tx: Prisma.TransactionClient,
+    input: {
+      shopId: string;
+      planCode: string;
+      status: 'ACTIVE' | 'EXPIRED' | 'SUSPENDED';
+      startDate?: Date | null;
+      endDate?: Date | null;
+    },
+  ) {
+    if (!('shopSubscription' in tx)) return;
+
+    await tx.shopSubscription.create({
+      data: {
+        shopId: input.shopId,
+        planCode: input.planCode,
+        planId: await this.findPlanId(tx, input.planCode),
+        status: input.status,
+        startDate: input.startDate,
+        endDate: input.endDate,
+      },
+    });
+  }
+
+  private serializePlan(
+    plan: {
+      id: string;
+      code: string;
+      name: string;
+      description: string;
+      maxBranches: number;
+      maxUsers: number;
+      features: Prisma.JsonValue;
+      isActive: boolean;
+      createdAt: Date;
+      updatedAt: Date;
+    },
+    shopsCount: number,
+  ) {
+    return {
+      id: plan.id,
+      code: plan.code,
+      name: plan.name,
+      description: plan.description,
+      isActive: plan.isActive,
+      maxBranches: plan.maxBranches,
+      maxUsers: plan.maxUsers,
+      features: arrayFromJson(plan.features),
+      createdAt: plan.createdAt.toISOString(),
+      updatedAt: plan.updatedAt.toISOString(),
+      shopsCount,
+    };
+  }
+
+  private async countShopsForPlan(code: string) {
+    if (!isLegacyShopPlan(code)) return 0;
+    return this.prisma.shop.count({ where: { plan: code } });
+  }
+
   private async recordAudit(
     tx: Prisma.TransactionClient,
     input: {
       action: string;
+      entity?: string;
       shopId: string | null;
       platformUserId: string;
+      entityId?: string | null;
       metadata?: Record<string, unknown>;
     },
   ) {
     await tx.auditLog.create({
       data: {
         action: input.action,
-        entity: 'SHOP',
+        entity: input.entity ?? 'SHOP',
+        entityId: input.entityId ?? undefined,
         shopId: input.shopId ?? undefined,
         platformUserId: input.platformUserId,
-        metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
+        metadata: sanitizeAuditMetadata(input.metadata ?? {}) as Prisma.InputJsonValue,
       },
     });
   }
@@ -1028,4 +1275,31 @@ function auditActionsForSearch(query: string) {
       values.some((value) => value.includes(normalized)),
     )
     .map(([action]) => action);
+}
+
+function arrayFromJson(value: Prisma.JsonValue) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+function isLegacyShopPlan(value: string | undefined): value is 'START' | 'BUSINESS' | 'PRO' {
+  return value === 'START' || value === 'BUSINESS' || value === 'PRO';
+}
+
+function sanitizeAuditMetadata(metadata: Record<string, unknown>) {
+  const blocked = ['password', 'token', 'refreshToken', 'secret', 'authorization'];
+  const sanitized: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(metadata)) {
+    const normalized = key.toLowerCase();
+
+    if (blocked.some((blockedKey) => normalized.includes(blockedKey.toLowerCase()))) {
+      sanitized[key] = '[REDACTED]';
+      continue;
+    }
+
+    sanitized[key] = value;
+  }
+
+  return sanitized;
 }

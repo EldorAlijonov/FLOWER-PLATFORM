@@ -61,6 +61,7 @@ enum NotificationType {
   SUCCESS
   WARNING
   ERROR
+  SECURITY
 }
 
 enum NotificationCategory {
@@ -125,12 +126,52 @@ model Shop {
   customers Customer[]
   orders Order[]
   orderNumberCounter OrderNumberCounter?
+  subscriptions ShopSubscription[]
 
   @@index([status])
   @@index([plan])
   @@index([subscriptionStatus])
   @@index([createdAt])
   @@map("shops")
+}
+
+model ServicePlan {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String
+  description String
+  maxBranches Int      @default(1) @map("max_branches")
+  maxUsers    Int      @default(3) @map("max_users")
+  features    Json     @default("[]")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  subscriptions ShopSubscription[]
+
+  @@index([isActive])
+  @@index([createdAt])
+  @@map("service_plans")
+}
+
+model ShopSubscription {
+  id        String             @id @default(uuid())
+  shopId    String             @map("shop_id")
+  planId    String?            @map("plan_id")
+  planCode  String             @map("plan_code")
+  status    SubscriptionStatus @default(ACTIVE)
+  startDate DateTime?          @map("start_date")
+  endDate   DateTime?          @map("end_date")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+  shop      Shop               @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  plan      ServicePlan?       @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([shopId])
+  @@index([planCode])
+  @@index([status])
+  @@index([endDate])
+  @@index([createdAt])
+  @@map("shop_subscriptions")
 }
 
 model ProductCategory {

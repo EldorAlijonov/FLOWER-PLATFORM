@@ -4,6 +4,7 @@ import type {
   ResetOwnerPasswordResponse,
   ShopPlan,
   ShopStatus,
+  SubscriptionStatus,
 } from '@flower-platform/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -51,6 +52,7 @@ export function ServiceShopsPage() {
   const q = searchParams.get('q') ?? '';
   const status = getStatusParam(searchParams);
   const plan = getPlanParam(searchParams);
+  const subscriptionStatus = getSubscriptionStatusParam(searchParams);
   const sort = getSortParam(searchParams);
   const [openActionsId, setOpenActionsId] = useState('');
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
@@ -64,6 +66,7 @@ export function ServiceShopsPage() {
     q: q || undefined,
     status,
     plan,
+    subscriptionStatus,
     sort,
   };
   const shopsQuery = useQuery({
@@ -158,7 +161,7 @@ export function ServiceShopsPage() {
     });
   }
 
-  function setFilter(key: 'status' | 'plan' | 'sort', value: string) {
+  function setFilter(key: 'status' | 'plan' | 'subscriptionStatus' | 'sort', value: string) {
     updateParams(setSearchParams, searchParams, {
       [key]: value || null,
       page: '1',
@@ -201,7 +204,7 @@ export function ServiceShopsPage() {
     total: 0,
     totalPages: 1,
   };
-  const hasFilters = Boolean(q || status || plan);
+  const hasFilters = Boolean(q || status || plan || subscriptionStatus);
   const isInitialLoading = shopsQuery.isLoading && !shopsQuery.data;
 
   return (
@@ -225,7 +228,7 @@ export function ServiceShopsPage() {
 
       <section className="flex min-h-0 flex-1 flex-col rounded-md border border-ink-200 bg-[#dfe8df] shadow-sm">
         <div className="shrink-0 border-b border-ink-200 p-4">
-          <div className="grid gap-3 lg:grid-cols-[minmax(20rem,1fr)_auto_auto_auto] lg:items-end">
+          <div className="grid gap-3 xl:grid-cols-[minmax(20rem,1fr)_auto_auto_auto_auto] xl:items-end">
             <label className="relative block min-w-0">
               <span className="mb-2 block text-xs font-semibold uppercase text-ink-500">
                 Qidirish
@@ -243,7 +246,7 @@ export function ServiceShopsPage() {
                 value={searchValue}
               />
             </label>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:contents">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:contents">
               <SelectField
                 label="Status"
                 onChange={(value) => setFilter('status', value)}
@@ -263,6 +266,16 @@ export function ServiceShopsPage() {
                 <option value="START">START</option>
                 <option value="BUSINESS">BUSINESS</option>
                 <option value="PRO">PRO</option>
+              </SelectField>
+              <SelectField
+                label="Obuna"
+                onChange={(value) => setFilter('subscriptionStatus', value)}
+                value={subscriptionStatus ?? ''}
+              >
+                <option value="">Barchasi</option>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="EXPIRED">EXPIRED</option>
+                <option value="SUSPENDED">SUSPENDED</option>
               </SelectField>
               <SelectField
                 className="col-span-2 sm:col-span-1"
@@ -782,6 +795,13 @@ function getStatusParam(searchParams: URLSearchParams): ShopStatus | undefined {
 function getPlanParam(searchParams: URLSearchParams): ShopPlan | undefined {
   const value = searchParams.get('plan');
   return value === 'START' || value === 'BUSINESS' || value === 'PRO' ? value : undefined;
+}
+
+function getSubscriptionStatusParam(searchParams: URLSearchParams): SubscriptionStatus | undefined {
+  const value = searchParams.get('subscriptionStatus');
+  return value === 'ACTIVE' || value === 'EXPIRED' || value === 'SUSPENDED'
+    ? value
+    : undefined;
 }
 
 function getSortParam(searchParams: URLSearchParams): NonNullable<ListPlatformShopsQuery['sort']> {

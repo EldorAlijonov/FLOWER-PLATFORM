@@ -46,6 +46,11 @@ export function ServiceShopDetailPage() {
     queryFn: () => apiClient.platformShops.get(id as string),
     retry: false,
   });
+  const plansQuery = useQuery({
+    queryKey: ['platform-plans'],
+    queryFn: () => apiClient.platformPlans.list(),
+    retry: false,
+  });
 
   useEffect(() => {
     if (shopQuery.data) {
@@ -57,6 +62,7 @@ export function ServiceShopDetailPage() {
       });
       setSubscriptionValues({
         subscriptionStatus: shopQuery.data.subscriptionStatus,
+        planCode: shopQuery.data.plan,
         subscriptionStartAt: toDateInputValue(shopQuery.data.subscriptionStartAt),
         subscriptionEndAt: toDateInputValue(shopQuery.data.subscriptionEndAt),
       });
@@ -106,6 +112,7 @@ export function ServiceShopDetailPage() {
     mutationFn: () =>
       apiClient.platformShops.updateSubscription(id as string, {
         subscriptionStatus: subscriptionValues.subscriptionStatus,
+        planCode: subscriptionValues.planCode,
         subscriptionStartAt: fromDateInputValue(subscriptionValues.subscriptionStartAt),
         subscriptionEndAt: fromDateInputValue(subscriptionValues.subscriptionEndAt),
     }),
@@ -309,7 +316,7 @@ export function ServiceShopDetailPage() {
           </p>
         </div>
         <form
-          className="grid gap-4 p-4 sm:grid-cols-3"
+          className="grid gap-4 p-4 sm:grid-cols-4"
           onSubmit={(event) => {
             event.preventDefault();
             subscriptionMutation.mutate();
@@ -332,6 +339,26 @@ export function ServiceShopDetailPage() {
               <option value="SUSPENDED">SUSPENDED</option>
             </select>
           </div>
+          <div>
+            <label className="text-sm font-medium text-ink-700">Tarif</label>
+            <select
+              className="mt-2 h-10 w-full rounded-md border border-ink-200 bg-ink-50 px-3 text-sm"
+              onChange={(event) =>
+                setSubscriptionValues((current) => ({
+                  ...current,
+                  planCode: event.target.value,
+                }))
+              }
+              value={subscriptionValues.planCode ?? shop.plan}
+            >
+              {(plansQuery.data?.plans ?? []).map((plan) => (
+                <option disabled={!plan.isActive} key={plan.code} value={plan.code}>
+                  {plan.name} {!plan.isActive ? '(inactive)' : ''}
+                </option>
+              ))}
+              {!plansQuery.data ? <option value={shop.plan}>{shop.plan}</option> : null}
+            </select>
+          </div>
           <Field
             label="Boshlanish sanasi"
             onChange={(value) =>
@@ -348,7 +375,7 @@ export function ServiceShopDetailPage() {
             type="date"
             value={subscriptionValues.subscriptionEndAt ?? ''}
           />
-          <div className="sm:col-span-3 flex justify-end">
+          <div className="flex justify-end sm:col-span-4">
             <button
               className="h-10 rounded-md bg-brand-700 px-4 text-sm font-semibold text-white disabled:opacity-70"
               disabled={subscriptionMutation.isPending}

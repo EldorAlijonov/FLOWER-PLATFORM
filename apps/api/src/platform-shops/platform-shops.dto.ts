@@ -21,6 +21,14 @@ export const platformAuditActionValues = [
   'OWNER_PASSWORD_RESET',
   'SHOP_SESSIONS_REVOKED',
   'SUBSCRIPTION_UPDATED',
+  'SUBSCRIPTION_CREATED',
+  'SUBSCRIPTION_CHANGED',
+  'SUBSCRIPTION_EXTENDED',
+  'SUBSCRIPTION_SUSPENDED',
+  'PLAN_CREATED',
+  'PLAN_UPDATED',
+  'PLAN_ACTIVATED',
+  'PLAN_DEACTIVATED',
   'PLATFORM_LOGIN_SUCCESS',
   'PLATFORM_LOGIN_FAILED',
   'PLATFORM_LOGIN_CHANGED',
@@ -77,6 +85,7 @@ export const listPlatformShopsQuerySchema = z.object({
     .optional(),
   status: z.enum(shopStatusFilterValues).optional(),
   plan: z.enum(shopPlanValues).optional(),
+  subscriptionStatus: z.enum(subscriptionStatusValues).optional(),
   sort: z
     .enum(shopSortInputValues)
     .default('created_desc')
@@ -118,9 +127,42 @@ export const updateShopSubscriptionSchema = z.object({
   subscriptionStatus: z.enum(subscriptionStatusValues),
   subscriptionStartAt: z.string().datetime().nullable().optional(),
   subscriptionEndAt: z.string().datetime().nullable().optional(),
+  planCode: z.string().trim().min(1).max(64).optional(),
 });
 
 export type UpdateShopSubscriptionInput = z.infer<typeof updateShopSubscriptionSchema>;
+
+export const servicePlanFeatureSchema = z
+  .string()
+  .trim()
+  .min(1, 'Feature nomini kiriting.')
+  .max(120, 'Feature 120 belgidan oshmasin.');
+
+export const createServicePlanSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2, 'Tarif kodini kiriting.')
+    .max(64, 'Tarif kodi 64 belgidan oshmasin.')
+    .regex(/^[A-Z0-9_]+$/, "Tarif kodi faqat katta harf, raqam va '_' dan iborat bo'lsin."),
+  name: z.string().trim().min(1, 'Tarif nomini kiriting.').max(80),
+  description: z.string().trim().min(1, 'Tarif tavsifini kiriting.').max(300),
+  maxBranches: z.coerce.number().int().min(1).max(1000),
+  maxUsers: z.coerce.number().int().min(1).max(10000),
+  features: z.array(servicePlanFeatureSchema).max(50).default([]),
+  isActive: z.boolean().default(true),
+});
+
+export type CreateServicePlanInput = z.infer<typeof createServicePlanSchema>;
+
+export const updateServicePlanSchema = createServicePlanSchema
+  .omit({ code: true })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "Kamida bitta maydonni o'zgartiring.",
+  });
+
+export type UpdateServicePlanInput = z.infer<typeof updateServicePlanSchema>;
 
 export function zodFieldErrors(error: z.ZodError) {
   const flattened = error.flatten().fieldErrors;

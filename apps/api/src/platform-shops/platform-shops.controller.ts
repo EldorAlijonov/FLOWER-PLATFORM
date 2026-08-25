@@ -15,11 +15,13 @@ import { PlatformAuthGuard } from '../auth/platform-auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.types';
 import {
   createPlatformShopSchema,
+  createServicePlanSchema,
   deletePlatformAuditLogsSchema,
   listPlatformAuditQuerySchema,
   listPlatformShopsQuerySchema,
   updateShopSubscriptionSchema,
   updatePlatformShopSchema,
+  updateServicePlanSchema,
   zodFieldErrors,
 } from './platform-shops.dto';
 import { PlatformShopsService } from './platform-shops.service';
@@ -82,6 +84,48 @@ export class PlatformPlansController {
   @Get()
   listPlans() {
     return this.platformShopsService.listPlans();
+  }
+
+  @Post()
+  createPlan(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    const parsed = createServicePlanSchema.safeParse(body);
+
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: "Ma'lumotlarni tekshiring.",
+        errors: zodFieldErrors(parsed.error),
+      });
+    }
+
+    return this.platformShopsService.createPlan(parsed.data, request.platformUser!.id);
+  }
+
+  @Patch(':code')
+  updatePlan(
+    @Param('code') code: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const parsed = updateServicePlanSchema.safeParse(body);
+
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: "Ma'lumotlarni tekshiring.",
+        errors: zodFieldErrors(parsed.error),
+      });
+    }
+
+    return this.platformShopsService.updatePlan(code, parsed.data, request.platformUser!.id);
+  }
+
+  @Post(':code/activate')
+  activatePlan(@Param('code') code: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.setPlanActive(code, true, request.platformUser!.id);
+  }
+
+  @Post(':code/deactivate')
+  deactivatePlan(@Param('code') code: string, @Req() request: AuthenticatedRequest) {
+    return this.platformShopsService.setPlanActive(code, false, request.platformUser!.id);
   }
 }
 

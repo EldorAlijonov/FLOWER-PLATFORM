@@ -108,6 +108,8 @@ export type PlatformSystemHealth = {
   api: 'UP' | 'DOWN';
   database: 'UP' | 'DOWN';
   notifications: 'UP' | 'DOWN';
+  apiLatencyMs: number;
+  databaseLatencyMs: number | null;
   uptimeSeconds: number;
   version: string;
   environment: string;
@@ -117,7 +119,7 @@ export type PlatformSystemHealth = {
 export type ShopPlan = 'START' | 'BUSINESS' | 'PRO';
 export type ShopStatus = 'ACTIVE' | 'BLOCKED' | 'ARCHIVED';
 export type SubscriptionStatus = 'ACTIVE' | 'EXPIRED' | 'SUSPENDED';
-export type NotificationType = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
+export type NotificationType = 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR' | 'SECURITY';
 export type NotificationCategory =
   | 'SHOP'
   | 'SUBSCRIPTION'
@@ -497,17 +499,32 @@ export type PlatformDashboard = {
 };
 
 export type PlatformPlans = {
-  plans: Array<{
-    code: ShopPlan;
-    name: string;
-    description: string;
-    isActive: boolean;
-    maxBranches: number;
-    maxUsers: number;
-    features: string[];
-    shopsCount: number;
-  }>;
+  plans: PlatformPlan[];
   subscriptionStatuses: Record<SubscriptionStatus, number>;
+};
+
+export type PlatformPlan = {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  isActive: boolean;
+  maxBranches: number;
+  maxUsers: number;
+  features: string[];
+  createdAt: string;
+  updatedAt: string;
+  shopsCount: number;
+};
+
+export type UpsertPlatformPlanBody = {
+  code?: string;
+  name: string;
+  description: string;
+  maxBranches: number;
+  maxUsers: number;
+  features: string[];
+  isActive?: boolean;
 };
 
 export type PlatformAuditLog = {
@@ -530,6 +547,14 @@ export type PlatformAuditAction =
   | 'OWNER_PASSWORD_RESET'
   | 'SHOP_SESSIONS_REVOKED'
   | 'SUBSCRIPTION_UPDATED'
+  | 'SUBSCRIPTION_CREATED'
+  | 'SUBSCRIPTION_CHANGED'
+  | 'SUBSCRIPTION_EXTENDED'
+  | 'SUBSCRIPTION_SUSPENDED'
+  | 'PLAN_CREATED'
+  | 'PLAN_UPDATED'
+  | 'PLAN_ACTIVATED'
+  | 'PLAN_DEACTIVATED'
   | 'PLATFORM_LOGIN_SUCCESS'
   | 'PLATFORM_LOGIN_FAILED'
   | 'PLATFORM_LOGIN_CHANGED'
@@ -586,6 +611,7 @@ export type UpdateShopSubscriptionBody = {
   subscriptionStatus: SubscriptionStatus;
   subscriptionStartAt?: string | null;
   subscriptionEndAt?: string | null;
+  planCode?: string;
 };
 
 export type ListPlatformShopsQuery = {
@@ -594,6 +620,7 @@ export type ListPlatformShopsQuery = {
   q?: string;
   status?: ShopStatus;
   plan?: ShopPlan;
+  subscriptionStatus?: SubscriptionStatus;
   sort?:
     | 'created_desc'
     | 'created_asc'
@@ -909,6 +936,28 @@ export function createApiClient(options: ApiClientOptions) {
     platformPlans: {
       list(): Promise<PlatformPlans> {
         return createApiClient(options).request('/v1/platform/plans');
+      },
+      create(body: UpsertPlatformPlanBody & { code: string }): Promise<PlatformPlan> {
+        return createApiClient(options).request('/v1/platform/plans', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+      update(code: string, body: Partial<UpsertPlatformPlanBody>): Promise<PlatformPlan> {
+        return createApiClient(options).request(`/v1/platform/plans/${code}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      },
+      activate(code: string): Promise<PlatformPlan> {
+        return createApiClient(options).request(`/v1/platform/plans/${code}/activate`, {
+          method: 'POST',
+        });
+      },
+      deactivate(code: string): Promise<PlatformPlan> {
+        return createApiClient(options).request(`/v1/platform/plans/${code}/deactivate`, {
+          method: 'POST',
+        });
       },
     },
 
