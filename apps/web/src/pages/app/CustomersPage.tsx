@@ -460,10 +460,10 @@ function CustomerFormModal({
               <input className="field-input" value={values.name} onChange={(event) => setValue('name', event.target.value)} />
             </Field>
             <Field label="Telefon" error={fieldErrors.phone} required>
-              <input className="field-input" inputMode="tel" value={values.phone} onChange={(event) => setValue('phone', event.target.value)} />
+              <UzPhoneInput onChange={(value) => setValue('phone', value)} value={values.phone} />
             </Field>
             <Field label="Qo'shimcha telefon" error={fieldErrors.secondaryPhone}>
-              <input className="field-input" inputMode="tel" value={values.secondaryPhone} onChange={(event) => setValue('secondaryPhone', event.target.value)} />
+              <UzPhoneInput onChange={(value) => setValue('secondaryPhone', value)} value={values.secondaryPhone} />
             </Field>
             <Field label="Tug'ilgan kun" error={fieldErrors.birthday}>
               <input className="field-input" max={new Date().toISOString().slice(0, 10)} type="date" value={values.birthday} onChange={(event) => setValue('birthday', event.target.value)} />
@@ -653,6 +653,33 @@ function extractFieldErrors(error: unknown): FieldErrors {
 function cleanOptional(value: string) {
   const trimmed = value.trim();
   return trimmed ? trimmed : undefined;
+}
+
+function UzPhoneInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const localValue = uzPhoneLocalDigits(value);
+
+  return (
+    <div className="flex h-10 items-center rounded-md border border-ink-200 bg-[#f8faf7] text-sm text-ink-950 focus-within:border-brand-700">
+      <span className="px-3 font-semibold">+998</span>
+      <input
+        className="h-full min-w-0 flex-1 bg-transparent px-2 outline-none placeholder:text-ink-500"
+        inputMode="numeric"
+        maxLength={9}
+        onChange={(event) => {
+          const next = uzPhoneLocalDigits(event.target.value);
+          onChange(next ? `+998${next}` : '');
+        }}
+        placeholder="901234567"
+        value={localValue}
+      />
+    </div>
+  );
+}
+
+function uzPhoneLocalDigits(value: string) {
+  const digits = value.replace(/\D/g, '');
+  const local = digits.startsWith('998') ? digits.slice(3) : digits;
+  return local.slice(0, 9);
 }
 
 function normalizeUzPhone(value: string) {

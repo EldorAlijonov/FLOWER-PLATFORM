@@ -15,7 +15,8 @@ const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
   CONFIRMED: ['PREPARING', 'CANCELLED'],
   PREPARING: ['READY', 'CANCELLED'],
   READY: ['OUT_FOR_DELIVERY', 'COMPLETED'],
-  OUT_FOR_DELIVERY: ['COMPLETED'],
+  OUT_FOR_DELIVERY: ['DELIVERED', 'COMPLETED'],
+  DELIVERED: ['COMPLETED'],
   COMPLETED: [],
   CANCELLED: [],
 };
@@ -29,6 +30,7 @@ type OrderPayload = Record<string, unknown> & {
   scheduledAt: Date;
   subtotal: SerializableValue;
   discount: SerializableValue;
+  deliveryFee: SerializableValue;
   total: SerializableValue;
   paidAmount: SerializableValue;
   remainingAmount: SerializableValue;
@@ -51,6 +53,7 @@ type SerializedOrder = Record<string, unknown> & {
   scheduledAt: string;
   subtotal: string;
   discount: string;
+  deliveryFee: string;
   total: string;
   paidAmount: string;
   remainingAmount: string;
@@ -102,7 +105,7 @@ export class OrdersService {
     const order = await this.prisma.$transaction(async (tx) => {
       if (input.customerId) await this.assertCustomer(tx, user.shopId, input.customerId);
       const items = await this.buildItems(tx, user.shopId, input.items);
-      const totals = this.calculateTotals(items, input.discount, input.paidAmount);
+      const totals = this.calculateTotals(items, input.discount, input.paidAmount, input.deliveryFee ?? '0');
       const orderNumber = await this.nextOrderNumber(tx, user.shopId);
 
       return tx.order.create({
@@ -116,9 +119,11 @@ export class OrdersService {
           deliveryAddress: input.fulfillmentType === 'DELIVERY' ? input.deliveryAddress : null,
           subtotal: totals.subtotal,
           discount: totals.discount,
+          deliveryFee: totals.deliveryFee,
           total: totals.total,
           paidAmount: totals.paidAmount,
           remainingAmount: totals.remainingAmount,
+          paymentStatus: totals.remainingAmount.eq(0) ? 'PAID' : totals.paidAmount.gt(0) ? 'PARTIALLY_PAID' : 'UNPAID',
           note: input.note,
           createdByUserId: user.id,
           items: { create: items.map((item) => item.data) },
@@ -163,21 +168,34 @@ export class OrdersService {
         discount: input.discount === undefined ? existing.discount : new Prisma.Decimal(input.discount),
         paidAmount:
           input.paidAmount === undefined ? existing.paidAmount : new Prisma.Decimal(input.paidAmount),
+        deliveryFee:
+          input.deliveryFee === undefined ? existing.deliveryFee : new Prisma.Decimal(input.deliveryFee),
       };
       let itemWrites: Prisma.OrderItemCreateManyOrderInput[] | undefined;
 
       if (input.items) {
         const items = await this.buildItems(tx, user.shopId, input.items);
-        const calculated = this.calculateTotals(items, totals.discount.toString(), totals.paidAmount.toString());
+        const calculated = this.calculateTotals(
+          items,
+          totals.discount.toString(),
+          totals.paidAmount.toString(),
+          totals.deliveryFee.toString(),
+        );
         totals = {
           subtotal: calculated.subtotal,
           discount: calculated.discount,
           paidAmount: calculated.paidAmount,
+          deliveryFee: calculated.deliveryFee,
         };
         itemWrites = items.map((item) => item.data);
       }
 
-      const money = this.finalizeMoney(totals.subtotal, totals.discount, totals.paidAmount);
+      const money = this.finalizeMoney(
+        totals.subtotal,
+        totals.discount,
+        totals.paidAmount,
+        totals.deliveryFee,
+      );
 
       if (itemWrites) {
         await tx.orderItem.deleteMany({ where: { orderId: id } });
@@ -192,10 +210,17 @@ export class OrdersService {
           deliveryAddress:
             input.fulfillmentType || input.deliveryAddress !== undefined ? nextDeliveryAddress : undefined,
           discount: money.discount,
+          deliveryFee: money.deliveryFee,
           paidAmount: money.paidAmount,
           subtotal: money.subtotal,
           total: money.total,
           remainingAmount: money.remainingAmount,
+          paymentStatus:
+            money.remainingAmount.eq(0)
+              ? 'PAID'
+              : money.paidAmount.gt(0)
+                ? 'PARTIALLY_PAID'
+                : 'UNPAID',
           note: input.note,
           items: itemWrites ? { create: itemWrites } : undefined,
         },
@@ -343,21 +368,32 @@ export class OrdersService {
     items: Array<{ data: { lineTotal: Prisma.Decimal } }>,
     discountInput: string,
     paidInput: string,
+    deliveryFeeInput = '0',
   ) {
     const subtotal = items
       .reduce((sum, item) => sum.add(item.data.lineTotal), new Prisma.Decimal(0))
       .toDecimalPlaces(2);
-    return this.finalizeMoney(subtotal, new Prisma.Decimal(discountInput), new Prisma.Decimal(paidInput));
+    return this.finalizeMoney(
+      subtotal,
+      new Prisma.Decimal(discountInput),
+      new Prisma.Decimal(paidInput),
+      new Prisma.Decimal(deliveryFeeInput),
+    );
   }
 
-  private finalizeMoney(subtotal: Prisma.Decimal, discount: Prisma.Decimal, paidAmount: Prisma.Decimal) {
+  private finalizeMoney(
+    subtotal: Prisma.Decimal,
+    discount: Prisma.Decimal,
+    paidAmount: Prisma.Decimal,
+    deliveryFee: Prisma.Decimal,
+  ) {
     if (discount.gt(subtotal)) {
       throw new BadRequestException({
         message: "Ma'lumotlarni tekshiring.",
         errors: { discount: 'Chegirma subtotaldan katta bolmasin.' },
       });
     }
-    const total = subtotal.sub(discount).toDecimalPlaces(2);
+    const total = subtotal.sub(discount).add(deliveryFee).toDecimalPlaces(2);
     if (paidAmount.gt(total)) {
       throw new BadRequestException({
         message: "Ma'lumotlarni tekshiring.",
@@ -367,6 +403,7 @@ export class OrdersService {
     return {
       subtotal,
       discount,
+      deliveryFee,
       total,
       paidAmount,
       remainingAmount: total.sub(paidAmount).toDecimalPlaces(2),
@@ -445,12 +482,15 @@ export class OrdersService {
       shopId: true,
       customerId: true,
       orderNumber: true,
+      source: true,
       status: true,
+      paymentStatus: true,
       fulfillmentType: true,
       scheduledAt: true,
       deliveryAddress: true,
       subtotal: true,
       discount: true,
+      deliveryFee: true,
       total: true,
       paidAmount: true,
       remainingAmount: true,
@@ -487,6 +527,7 @@ export class OrdersService {
       scheduledAt: order.scheduledAt.toISOString(),
       subtotal: order.subtotal.toString(),
       discount: order.discount.toString(),
+      deliveryFee: order.deliveryFee.toString(),
       total: order.total.toString(),
       paidAmount: order.paidAmount.toString(),
       remainingAmount: order.remainingAmount.toString(),

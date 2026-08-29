@@ -23,12 +23,13 @@ const menu = [
   { label: 'Mahsulotlar', to: '/app/products', icon: Package },
   { label: 'Buyurtmalar', to: '/app/orders', icon: ClipboardList },
   { label: 'Mijozlar', to: '/app/customers', icon: Users },
-  { label: "To'lovlar va qarzdorlik", to: '/app/debts', icon: WalletCards },
+  { label: "To'lovlar", to: '/app/payments', icon: WalletCards },
+  { label: 'Qarzdorlik', to: '/app/debts', icon: CreditCard },
   { label: 'Ombor', to: '/app/inventory', icon: Boxes },
   { label: 'Xarajatlar', to: '/app/expenses', icon: ReceiptText },
   { label: 'Hisobotlar', to: '/app/reports', icon: BarChart3 },
   { label: 'Bildirishnomalar', to: '/app/notifications', icon: Bell },
-  { label: 'Xodimlar', to: '/app/staff', icon: CreditCard },
+  { label: 'Xodimlar', to: '/app/employees', icon: Users },
   { label: 'Sozlamalar', to: '/app/settings', icon: Settings },
 ];
 

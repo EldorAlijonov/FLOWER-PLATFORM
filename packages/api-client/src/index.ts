@@ -144,12 +144,20 @@ export type ShopPermission =
   | 'orders.change_status'
   | 'orders.cancel'
   | 'sales.create'
+  | 'sales.read'
+  | 'sales.refund'
   | 'inventory.read'
   | 'inventory.adjust'
   | 'debts.read'
   | 'debts.manage'
+  | 'payments.read'
+  | 'payments.create'
   | 'expenses.read'
   | 'expenses.create'
+  | 'notifications.read'
+  | 'notifications.manage'
+  | 'employees.read'
+  | 'employees.manage'
   | 'reports.read'
   | 'staff.manage'
   | 'settings.manage';
@@ -201,10 +209,45 @@ export type OrderStatus =
   | 'PREPARING'
   | 'READY'
   | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
   | 'COMPLETED'
   | 'CANCELLED';
 
 export type FulfillmentType = 'PICKUP' | 'DELIVERY';
+export type PaymentMethod = 'CASH' | 'CARD' | 'TRANSFER' | 'ONLINE' | 'OTHER';
+export type DebtStatus = 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
+export type SaleStatus = 'COMPLETED' | 'CANCELLED' | 'REFUNDED';
+export type ExpenseStatus = 'ACTIVE' | 'CANCELLED';
+export type InventoryMovementType =
+  | 'PURCHASE'
+  | 'SALE'
+  | 'RETURN'
+  | 'ADJUSTMENT'
+  | 'WASTE'
+  | 'RESERVATION'
+  | 'RESERVATION_RELEASE';
+
+export type PaymentStatus = 'COMPLETED' | 'CANCELLED';
+export type ShopNotificationEvent =
+  | 'NEW_ORDER'
+  | 'ORDER_DUE'
+  | 'ORDER_READY'
+  | 'LOW_STOCK'
+  | 'DEBT_DUE'
+  | 'PAYMENT_RECEIVED'
+  | 'SECURITY'
+  | 'SYSTEM';
+export type ShopNotificationStatus = 'all' | 'unread' | 'read' | 'archived';
+export type EmployeeStatus = 'ACTIVE' | 'DISABLED';
+export type ExpenseCategory =
+  | 'FLOWER_PURCHASE'
+  | 'PACKAGING'
+  | 'DELIVERY'
+  | 'SALARY'
+  | 'RENT'
+  | 'UTILITY'
+  | 'MARKETING'
+  | 'OTHER';
 
 export type OrderItem = {
   id: string;
@@ -222,12 +265,15 @@ export type Order = {
   shopId: string;
   customerId: string | null;
   orderNumber: string;
+  source?: 'CRM' | 'POS' | 'PHONE' | 'TELEGRAM' | 'OTHER';
   status: OrderStatus;
+  paymentStatus?: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'REFUNDED';
   fulfillmentType: FulfillmentType;
   scheduledAt: string;
   deliveryAddress: string | null;
   subtotal: string;
   discount: string;
+  deliveryFee?: string;
   total: string;
   paidAmount: string;
   remainingAmount: string;
@@ -270,6 +316,7 @@ export type CreateOrderInput = {
   scheduledAt: string;
   deliveryAddress?: string;
   discount?: string;
+  deliveryFee?: string;
   paidAmount?: string;
   note?: string;
   items: CreateOrderItemInput[];
@@ -291,6 +338,293 @@ export type ListOrdersQuery = {
   sortBy?: 'orderNumber' | 'scheduledAt' | 'createdAt' | 'total';
   sortOrder?: 'asc' | 'desc';
 };
+
+export type SaleItemInput = {
+  productId: string;
+  quantity: string;
+  unitPrice?: string;
+};
+
+export type CreateSaleInput = {
+  customerId?: string | null;
+  discount?: string;
+  paidAmount?: string;
+  paymentMethod?: PaymentMethod;
+  note?: string;
+  dueDate?: string;
+  items: SaleItemInput[];
+};
+
+export type Sale = {
+  id: string;
+  shopId: string;
+  customerId: string | null;
+  userId: string;
+  status: SaleStatus;
+  subtotal: string;
+  discount: string;
+  total: string;
+  paidAmount: string;
+  debtAmount: string;
+  paymentMethod: PaymentMethod;
+  note: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  customer: { id: string; name: string; phone: string } | null;
+  user: { id: string; fullName: string; login: string };
+  items?: Array<{
+    id: string;
+    productId: string | null;
+    productNameSnapshot: string;
+    quantity: string;
+    unitPrice: string;
+    costPriceSnapshot: string | null;
+    lineTotal: string;
+  }>;
+};
+
+export type ListSalesQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: SaleStatus;
+  customerId?: string;
+  from?: string;
+  to?: string;
+  sort?: 'newest' | 'oldest' | 'total_desc' | 'total_asc';
+};
+
+export type Payment = {
+  id: string;
+  shopId: string;
+  customerId: string | null;
+  orderId: string | null;
+  saleId: string | null;
+  debtId: string | null;
+  amount: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  reference: string | null;
+  createdAt: string;
+  customer: { id: string; name: string; phone: string } | null;
+  createdBy: { id: string; fullName: string; login: string };
+};
+
+export type CreatePaymentInput = {
+  customerId?: string;
+  orderId?: string;
+  saleId?: string;
+  debtId?: string;
+  amount: string;
+  method?: PaymentMethod;
+  reference?: string;
+};
+
+export type ListPaymentsQuery = {
+  page?: number;
+  limit?: number;
+  customerId?: string;
+  method?: PaymentMethod;
+  from?: string;
+  to?: string;
+};
+
+export type Debt = {
+  id: string;
+  shopId: string;
+  customerId: string;
+  saleId: string | null;
+  orderId: string | null;
+  originalAmount: string;
+  remainingAmount: string;
+  status: DebtStatus;
+  dueDate: string | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+  customer: { id: string; name: string; phone: string };
+  payments?: Array<Pick<Payment, 'id' | 'amount' | 'method' | 'status' | 'reference' | 'createdAt' | 'createdBy'>>;
+};
+
+export type ListDebtsQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: DebtStatus;
+  customerId?: string;
+  dueBefore?: string;
+};
+
+export type InventoryItem = {
+  id: string;
+  name: string;
+  sku: string | null;
+  lowStockThreshold: number | null;
+  quantityOnHand: string;
+  quantityReserved: string;
+  availableQuantity: string;
+  lowStock: boolean;
+  updatedAt: string | null;
+};
+
+export type InventoryMovement = {
+  id: string;
+  productId: string;
+  type: InventoryMovementType;
+  quantity: string;
+  reason: string | null;
+  referenceType: string | null;
+  referenceId: string | null;
+  createdAt: string;
+  product: { id: string; name: string; sku: string | null };
+  createdBy: { id: string; fullName: string; login: string };
+};
+
+export type ListInventoryQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  lowStock?: boolean;
+};
+
+export type ListInventoryMovementsQuery = {
+  page?: number;
+  limit?: number;
+  productId?: string;
+  type?: InventoryMovementType;
+};
+
+export type AdjustInventoryInput = {
+  productId: string;
+  quantity: string;
+  reason: string;
+};
+
+export type Expense = {
+  id: string;
+  shopId: string;
+  category: ExpenseCategory | string;
+  amount: string;
+  description: string | null;
+  paymentMethod: PaymentMethod;
+  status: ExpenseStatus;
+  expenseDate: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: { id: string; fullName: string; login: string };
+};
+
+export type ExpenseInput = {
+  category: ExpenseCategory | string;
+  amount: string;
+  description?: string;
+  paymentMethod?: PaymentMethod;
+  expenseDate: string;
+};
+
+export type ListExpensesQuery = {
+  page?: number;
+  limit?: number;
+  category?: string;
+  status?: ExpenseStatus;
+  from?: string;
+  to?: string;
+};
+
+export type ExpenseListResponse = PaginatedResponse<Expense> & {
+  summary: { totalAmount: string };
+};
+
+export type ReportSummary = {
+  range: { from: string | null; to: string | null };
+  totals: {
+    revenue: string;
+    payments: string;
+    debt: string;
+    expenses: string;
+    grossProfit: string;
+    netProfit: string;
+    salesCount: number;
+    ordersCount: number;
+    averageSale: string;
+  };
+  topProducts: Array<{ name: string; quantity: string; total: string }>;
+  paymentMethods: Array<{ method: PaymentMethod; count: number; amount: string }>;
+};
+
+export type ShopNotification = {
+  id: string;
+  shopId: string;
+  userId: string | null;
+  event: ShopNotificationEvent;
+  type: NotificationType;
+  title: string;
+  message: string;
+  isRead: boolean;
+  isArchived: boolean;
+  metadata: unknown;
+  createdAt: string;
+  readAt: string | null;
+};
+
+export type ListShopNotificationsQuery = {
+  page?: number;
+  limit?: number;
+  event?: ShopNotificationEvent;
+  status?: ShopNotificationStatus;
+};
+
+export type Employee = {
+  id: string;
+  shopId: string;
+  fullName: string;
+  login: string;
+  role: 'OWNER' | 'MANAGER' | 'STAFF';
+  status: EmployeeStatus;
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EmployeeInput = {
+  fullName: string;
+  login: string;
+  role: 'OWNER' | 'MANAGER' | 'STAFF';
+};
+
+export type UpdateEmployeeInput = Partial<Pick<Employee, 'fullName' | 'role' | 'status'>>;
+
+export type ListEmployeesQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: EmployeeStatus;
+};
+
+export type ShopSettings = {
+  id: string;
+  name: string;
+  ownerName: string;
+  phone: string;
+  address: string | null;
+  logoUrl: string | null;
+  workingHours: unknown;
+  plan: ShopPlan;
+  status: ShopStatus;
+  subscriptionStatus: SubscriptionStatus;
+  subscriptionEndAt: string | null;
+  updatedAt: string;
+};
+
+export type UpdateShopSettingsInput = Partial<{
+  name: string;
+  phone: string;
+  address: string | null;
+  logoUrl: string | null;
+  workingHours: Record<string, unknown> | null;
+}>;
 
 export type CrmNotificationEvent =
   | 'ORDER_CREATED'
@@ -335,6 +669,10 @@ export type Product = {
   status: ProductStatus;
   imageUrl: string | null;
   lowStockThreshold: number | null;
+  trackStock: boolean;
+  showInTelegramShop: boolean;
+  quantityOnHand?: string;
+  quantityReserved?: string;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -358,6 +696,8 @@ export type ProductInput = {
   status: ProductStatus;
   imageUrl?: string;
   lowStockThreshold?: number | null;
+  trackStock?: boolean;
+  showInTelegramShop?: boolean;
 };
 
 export type ListProductsQuery = {
@@ -803,6 +1143,163 @@ export function createApiClient(options: ApiClientOptions) {
         return createApiClient(options).request(`/v1/shop/orders/${id}/cancel`, {
           method: 'POST',
           body: JSON.stringify(reason ? { reason } : {}),
+        });
+      },
+    },
+
+    sales: {
+      list(query: ListSalesQuery = {}): Promise<PaginatedResponse<Sale>> {
+        return createApiClient(options).request(
+          `/v1/shop/sales${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      get(id: string): Promise<Sale> {
+        return createApiClient(options).request(`/v1/shop/sales/${id}`);
+      },
+      create(body: CreateSaleInput): Promise<Sale> {
+        return createApiClient(options).request('/v1/shop/sales', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+    },
+
+    payments: {
+      list(query: ListPaymentsQuery = {}): Promise<PaginatedResponse<Payment>> {
+        return createApiClient(options).request(
+          `/v1/shop/payments${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      create(body: CreatePaymentInput): Promise<Payment> {
+        return createApiClient(options).request('/v1/shop/payments', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+    },
+
+    debts: {
+      list(query: ListDebtsQuery = {}): Promise<PaginatedResponse<Debt>> {
+        return createApiClient(options).request(
+          `/v1/shop/debts${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      get(id: string): Promise<Debt> {
+        return createApiClient(options).request(`/v1/shop/debts/${id}`);
+      },
+    },
+
+    inventory: {
+      list(query: ListInventoryQuery = {}): Promise<PaginatedResponse<InventoryItem>> {
+        return createApiClient(options).request(
+          `/v1/shop/inventory${toQueryString(query as Record<string, string | number | boolean | undefined>)}`,
+        );
+      },
+      movements(query: ListInventoryMovementsQuery = {}): Promise<PaginatedResponse<InventoryMovement>> {
+        return createApiClient(options).request(
+          `/v1/shop/inventory/movements${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      adjust(body: AdjustInventoryInput): Promise<InventoryMovement> {
+        return createApiClient(options).request('/v1/shop/inventory/adjust', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+    },
+
+    expenses: {
+      list(query: ListExpensesQuery = {}): Promise<ExpenseListResponse> {
+        return createApiClient(options).request(
+          `/v1/shop/expenses${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      create(body: ExpenseInput): Promise<Expense> {
+        return createApiClient(options).request('/v1/shop/expenses', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+      update(id: string, body: Partial<ExpenseInput>): Promise<Expense> {
+        return createApiClient(options).request(`/v1/shop/expenses/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      },
+      cancel(id: string): Promise<Expense> {
+        return createApiClient(options).request(`/v1/shop/expenses/${id}/cancel`, {
+          method: 'POST',
+        });
+      },
+    },
+
+    reports: {
+      summary(query: { from?: string; to?: string } = {}): Promise<ReportSummary> {
+        return createApiClient(options).request(
+          `/v1/shop/reports/summary${toQueryString(query)}`,
+        );
+      },
+    },
+
+    shopNotifications: {
+      list(query: ListShopNotificationsQuery = {}): Promise<PaginatedResponse<ShopNotification>> {
+        return createApiClient(options).request(
+          `/v1/shop/notifications${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      unreadCount(): Promise<{ count: number; shopId: string }> {
+        return createApiClient(options).request('/v1/shop/notifications/unread-count');
+      },
+      markRead(id: string): Promise<ShopNotification> {
+        return createApiClient(options).request(`/v1/shop/notifications/${id}/read`, {
+          method: 'PATCH',
+        });
+      },
+      archive(id: string): Promise<ShopNotification> {
+        return createApiClient(options).request(`/v1/shop/notifications/${id}/archive`, {
+          method: 'PATCH',
+        });
+      },
+      markAllRead(): Promise<{ ok: true }> {
+        return createApiClient(options).request('/v1/shop/notifications/mark-all-read', {
+          method: 'POST',
+        });
+      },
+    },
+
+    employees: {
+      list(query: ListEmployeesQuery = {}): Promise<PaginatedResponse<Employee>> {
+        return createApiClient(options).request(
+          `/v1/shop/employees${toQueryString(query as Record<string, string | number | undefined>)}`,
+        );
+      },
+      create(body: EmployeeInput): Promise<{ employee: Employee; temporaryPassword: string }> {
+        return createApiClient(options).request('/v1/shop/employees', {
+          method: 'POST',
+          body: JSON.stringify(body),
+        });
+      },
+      update(id: string, body: UpdateEmployeeInput): Promise<Employee> {
+        return createApiClient(options).request(`/v1/shop/employees/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      },
+      resetPassword(id: string): Promise<{ id: string; login: string; temporaryPassword: string }> {
+        return createApiClient(options).request(`/v1/shop/employees/${id}/reset-password`, {
+          method: 'POST',
+        });
+      },
+    },
+
+    shopSettings: {
+      get(): Promise<ShopSettings> {
+        return createApiClient(options).request('/v1/shop/settings');
+      },
+      update(body: UpdateShopSettingsInput): Promise<ShopSettings> {
+        return createApiClient(options).request('/v1/shop/settings', {
+          method: 'PATCH',
+          body: JSON.stringify(body),
         });
       },
     },

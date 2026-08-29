@@ -6,6 +6,7 @@ export const orderStatusValues = [
   'PREPARING',
   'READY',
   'OUT_FOR_DELIVERY',
+  'DELIVERED',
   'COMPLETED',
   'CANCELLED',
 ] as const;
@@ -52,6 +53,7 @@ export const orderCreateSchema = z
     scheduledAt: futureDateSchema,
     deliveryAddress: optionalTextSchema,
     discount: moneySchema.default('0'),
+    deliveryFee: moneySchema.optional(),
     paidAmount: moneySchema.default('0'),
     note: optionalTextSchema,
     items: z.array(orderItemInputSchema).min(1, 'Kamida bitta mahsulot qo‘shing.'),
@@ -73,6 +75,7 @@ export const orderUpdateSchema = z
     scheduledAt: futureDateSchema.optional(),
     deliveryAddress: optionalTextSchema,
     discount: moneySchema.optional(),
+    deliveryFee: moneySchema.optional(),
     paidAmount: moneySchema.optional(),
     note: optionalTextSchema,
     items: z.array(orderItemInputSchema).min(1, 'Kamida bitta mahsulot qo‘shing.').optional(),

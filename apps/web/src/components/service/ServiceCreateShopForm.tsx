@@ -218,27 +218,59 @@ type FieldProps = {
 };
 
 function Field({ label, name, value, onChange, error, type = 'text', inputRef }: FieldProps) {
+  const inputClass = `mt-2 h-10 w-full rounded-md border bg-ink-50 px-3 text-sm text-ink-950 outline-none focus:bg-[#dfe8df] focus:ring-4 ${
+    error
+      ? 'border-petal-600 focus:border-petal-600 focus:ring-petal-100'
+      : 'border-ink-200 focus:border-brand-600 focus:ring-brand-100'
+  }`;
+  const phoneWrapperClass = `mt-2 flex h-10 items-center rounded-md border bg-ink-50 text-sm text-ink-950 focus-within:bg-[#dfe8df] focus-within:ring-4 ${
+    error
+      ? 'border-petal-600 focus-within:border-petal-600 focus-within:ring-petal-100'
+      : 'border-ink-200 focus-within:border-brand-600 focus-within:ring-brand-100'
+  }`;
+
   return (
     <div>
       <label className="text-sm font-medium text-ink-700" htmlFor={`new-shop-${name}`}>
         {label}
       </label>
-      <input
-        className={`mt-2 h-10 w-full rounded-md border bg-ink-50 px-3 text-sm text-ink-950 outline-none focus:bg-[#dfe8df] focus:ring-4 ${
-          error
-            ? 'border-petal-600 focus:border-petal-600 focus:ring-petal-100'
-            : 'border-ink-200 focus:border-brand-600 focus:ring-brand-100'
-        }`}
-        id={`new-shop-${name}`}
-        name={name}
-        onChange={(event) => onChange(event.target.value)}
-        ref={inputRef}
-        type={type}
-        value={value}
-      />
+      {type === 'tel' ? (
+        <div className={phoneWrapperClass}>
+          <span className="px-3 font-semibold">+998</span>
+          <input
+            className="h-full min-w-0 flex-1 bg-transparent px-2 outline-none"
+            id={`new-shop-${name}`}
+            inputMode="numeric"
+            maxLength={9}
+            name={name}
+            onChange={(event) => {
+              const next = uzPhoneLocalDigits(event.target.value);
+              onChange(next ? `+998${next}` : '');
+            }}
+            ref={inputRef}
+            value={uzPhoneLocalDigits(value)}
+          />
+        </div>
+      ) : (
+        <input
+          className={inputClass}
+          id={`new-shop-${name}`}
+          name={name}
+          onChange={(event) => onChange(event.target.value)}
+          ref={inputRef}
+          type={type}
+          value={value}
+        />
+      )}
       {error ? <p className="mt-2 text-sm text-petal-700">{error}</p> : null}
     </div>
   );
+}
+
+function uzPhoneLocalDigits(value: string) {
+  const digits = value.replace(/\D/g, '');
+  const local = digits.startsWith('998') ? digits.slice(3) : digits;
+  return local.slice(0, 9);
 }
 
 function formatTemporaryPasswordCopy(login: string, temporaryPassword: string) {

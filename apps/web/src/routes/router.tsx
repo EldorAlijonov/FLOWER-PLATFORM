@@ -1,21 +1,21 @@
 import { createBrowserRouter } from 'react-router-dom';
-import {
-  BarChart3,
-  Bell,
-  Boxes,
-  ReceiptText,
-  Settings,
-  ShoppingCart,
-  Users,
-  WalletCards,
-} from 'lucide-react';
 import { ChangePasswordPage } from '../pages/change-password-page';
 import { LoginPage } from '../pages/login-page';
 import { CrmDashboardPage } from '../pages/app/CrmDashboardPage';
-import { CrmPlaceholderPage } from '../pages/app/CrmPlaceholderPage';
 import { CustomersPage } from '../pages/app/CustomersPage';
 import { OrdersPage } from '../pages/app/OrdersPage';
 import { ProductsPage } from '../pages/app/ProductsPage';
+import {
+  DebtsPage,
+  EmployeesPage,
+  ExpensesPage,
+  InventoryPage,
+  NotificationsPage,
+  PaymentsPage,
+  ReportsPage,
+  SalesPage,
+  SettingsPage,
+} from '../pages/app/CrmOperationsPages';
 import { ServiceAuditPage } from '../pages/service/ServiceAuditPage';
 import { ServiceCreateShopPage } from '../pages/service/ServiceCreateShopPage';
 import { ServiceDashboardPage } from '../pages/service/ServiceDashboardPage';
@@ -64,83 +64,39 @@ export const router = createBrowserRouter([
       },
       {
         path: 'sales',
-        element: (
-          <CrmPlaceholderPage
-            description="Sale yakunlangan savdo oqimi uchun ajratiladi. Order va Sale aralashtirilmaydi."
-            icon={ShoppingCart}
-            title="Savdo"
-          />
-        ),
+        element: <SalesPage />,
+      },
+      {
+        path: 'payments',
+        element: <PaymentsPage />,
       },
       {
         path: 'debts',
-        element: (
-          <CrmPlaceholderPage
-            description="To'lovlar va qarzdorlik keyingi debt/payment modulida shop scope bilan quriladi."
-            icon={WalletCards}
-            title="To'lovlar va qarzdorlik"
-          />
-        ),
+        element: <DebtsPage />,
       },
       {
         path: 'inventory',
-        element: (
-          <CrmPlaceholderPage
-            description="Inventory oddiy stock raqam emas, kelajakda InventoryMovement ledger modeli bilan ishlaydi."
-            icon={Boxes}
-            title="Ombor"
-          />
-        ),
+        element: <InventoryPage />,
       },
       {
         path: 'expenses',
-        element: (
-          <CrmPlaceholderPage
-            description="Xarajatlar moduli shop darajasida kiritish, ko'rish va reportlarga ulash uchun tayyorlanadi."
-            icon={ReceiptText}
-            title="Xarajatlar"
-          />
-        ),
+        element: <ExpensesPage />,
       },
       {
         path: 'reports',
-        element: (
-          <CrmPlaceholderPage
-            description="Hisobotlar real CRM modullari ulangandan keyin orders, sales, debts va inventorydan yig'iladi."
-            icon={BarChart3}
-            title="Hisobotlar"
-          />
-        ),
+        element: <ReportsPage />,
       },
       {
         path: 'notifications',
-        element: (
-          <CrmPlaceholderPage
-            description="Shop-scoped Notification Center uchun bell, badge va dropdown foundation tayyor."
-            icon={Bell}
-            title="Bildirishnomalar"
-          />
-        ),
+        element: <NotificationsPage />,
       },
       {
-        path: 'staff',
-        element: (
-          <CrmPlaceholderPage
-            description="Staff va permission boshqaruvi OWNER tomonidan sozlanadigan modelga tayyorlanadi."
-            icon={Users}
-            title="Xodimlar"
-          />
-        ),
+        path: 'employees',
+        element: <EmployeesPage />,
       },
       {
         path: 'settings',
-        element: (
-          <CrmPlaceholderPage
-            description="Do'kon sozlamalari va xavfsizlik boshqaruvi backend permission guard bilan himoyalanadi."
-            icon={Settings}
-            title="Sozlamalar"
-          />
-        ),
+        element: <SettingsPage />,
       },
     ],
   },

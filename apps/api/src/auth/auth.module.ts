@@ -18,6 +18,6 @@ import { ShopAuthGuard } from './shop-auth.guard';
     PlatformAuthGuard,
     ShopAuthGuard,
   ],
-  exports: [AuthService, PlatformAuthGuard, ShopAuthGuard],
+  exports: [AuthService, AuditService, PasswordService, PlatformAuthGuard, ShopAuthGuard],
 })
 export class AuthModule {}

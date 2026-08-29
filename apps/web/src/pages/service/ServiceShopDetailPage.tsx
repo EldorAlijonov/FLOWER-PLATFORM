@@ -279,6 +279,7 @@ export function ServiceShopDetailPage() {
               error={fieldErrors.phone}
               label="Telefon"
               onChange={(value) => setValues((current) => ({ ...current, phone: value }))}
+              type="tel"
               value={values.phone ?? ''}
             />
             <div>
@@ -569,15 +570,37 @@ function Field({
   return (
     <div>
       <label className="text-sm font-medium text-ink-700">{label}</label>
-      <input
-        className={`mt-2 h-10 w-full rounded-md border bg-ink-50 px-3 text-sm outline-none ${error ? 'border-petal-600' : 'border-ink-200'}`}
-        onChange={(event) => onChange(event.target.value)}
-        type={type}
-        value={value}
-      />
+      {type === 'tel' ? (
+        <div className={`mt-2 flex h-10 items-center rounded-md border bg-ink-50 text-sm text-ink-950 focus-within:border-brand-600 ${error ? 'border-petal-600' : 'border-ink-200'}`}>
+          <span className="px-3 font-semibold">+998</span>
+          <input
+            className="h-full min-w-0 flex-1 bg-transparent px-2 outline-none"
+            inputMode="numeric"
+            maxLength={9}
+            onChange={(event) => {
+              const next = uzPhoneLocalDigits(event.target.value);
+              onChange(next ? `+998${next}` : '');
+            }}
+            value={uzPhoneLocalDigits(value)}
+          />
+        </div>
+      ) : (
+        <input
+          className={`mt-2 h-10 w-full rounded-md border bg-ink-50 px-3 text-sm outline-none ${error ? 'border-petal-600' : 'border-ink-200'}`}
+          onChange={(event) => onChange(event.target.value)}
+          type={type}
+          value={value}
+        />
+      )}
       {error ? <p className="mt-2 text-sm text-petal-700">{error}</p> : null}
     </div>
   );
+}
+
+function uzPhoneLocalDigits(value: string) {
+  const digits = value.replace(/\D/g, '');
+  const local = digits.startsWith('998') ? digits.slice(3) : digits;
+  return local.slice(0, 9);
 }
 
 function toDateInputValue(value: string | null) {

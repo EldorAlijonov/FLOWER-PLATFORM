@@ -39,6 +39,8 @@ export const productCreateSchema = z.object({
     .min(0, 'Kam qoldi chegarasi 0 dan kichik bolmasin.')
     .optional()
     .nullable(),
+  trackStock: z.boolean().optional(),
+  showInTelegramShop: z.boolean().optional(),
 });
 
 export const productUpdateSchema = productCreateSchema.partial();

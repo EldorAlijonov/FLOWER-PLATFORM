@@ -365,6 +365,8 @@ export class ProductsService {
       status: input.status,
       imageUrl: input.imageUrl,
       lowStockThreshold: input.lowStockThreshold ?? null,
+      trackStock: input.trackStock ?? false,
+      showInTelegramShop: input.showInTelegramShop ?? false,
       archivedAt: input.status === ProductStatus.ARCHIVED ? new Date() : null,
     };
   }
@@ -383,6 +385,8 @@ export class ProductsService {
       imageUrl: input.imageUrl,
       lowStockThreshold:
         input.lowStockThreshold === undefined ? undefined : (input.lowStockThreshold ?? null),
+      trackStock: input.trackStock,
+      showInTelegramShop: input.showInTelegramShop,
       archivedAt:
         input.status === ProductStatus.ARCHIVED
           ? new Date()
@@ -420,6 +424,9 @@ export class ProductsService {
       status: true,
       imageUrl: true,
       lowStockThreshold: true,
+      trackStock: true,
+      showInTelegramShop: true,
+      inventoryBalance: { select: { quantityOnHand: true, quantityReserved: true } },
       archivedAt: true,
       createdAt: true,
       updatedAt: true,
@@ -459,6 +466,9 @@ export class ProductsService {
     status: string;
     imageUrl: string | null;
     lowStockThreshold: number | null;
+    trackStock: boolean;
+    showInTelegramShop: boolean;
+    inventoryBalance: { quantityOnHand: Prisma.Decimal; quantityReserved: Prisma.Decimal } | null;
     archivedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
@@ -469,6 +479,8 @@ export class ProductsService {
       salePrice: product.salePrice.toString(),
       costPrice: product.costPrice.toString(),
       archivedAt: product.archivedAt?.toISOString() ?? null,
+      quantityOnHand: product.inventoryBalance?.quantityOnHand.toString() ?? '0',
+      quantityReserved: product.inventoryBalance?.quantityReserved.toString() ?? '0',
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
     };

@@ -1,7 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { LogOut, Menu } from 'lucide-react';
 import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { CrmNotificationBell } from '../components/app/CrmNotificationBell';
 import { CrmSidebar } from '../components/app/CrmSidebar';
 import { useCurrentShop } from '../lib/current-shop';
@@ -21,7 +21,9 @@ export function AppLayout({ onLogout, loggingOut }: AppLayoutProps) {
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth);
   const { shop, currentUser } = useCurrentShop();
+  const location = useLocation();
   const contentOffset = desktopSidebarOpen ? sidebarWidth : 0;
+  const pageTitle = getAppPageTitle(location.pathname);
 
   function startResize(event: ReactPointerEvent<HTMLButtonElement>) {
     event.preventDefault();
@@ -102,8 +104,8 @@ export function AppLayout({ onLogout, loggingOut }: AppLayoutProps) {
                 <Menu aria-hidden="true" size={19} />
               </button>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink-950">{shop.name}</p>
-                <p className="truncate text-xs text-ink-500">Shop CRM</p>
+                <p className="truncate text-sm font-semibold text-ink-950">{pageTitle}</p>
+                <p className="truncate text-xs text-ink-500">{shop.name}</p>
               </div>
             </div>
 
@@ -146,4 +148,21 @@ function readSidebarWidth() {
   if (!Number.isFinite(stored)) return DEFAULT_SIDEBAR_WIDTH;
 
   return clamp(stored, MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
+}
+
+function getAppPageTitle(pathname: string) {
+  if (pathname === '/app') return 'Bosh sahifa';
+  if (pathname.startsWith('/app/sales')) return 'Savdo';
+  if (pathname.startsWith('/app/products')) return 'Mahsulotlar';
+  if (pathname.startsWith('/app/orders')) return 'Buyurtmalar';
+  if (pathname.startsWith('/app/customers')) return 'Mijozlar';
+  if (pathname.startsWith('/app/payments')) return "To'lovlar";
+  if (pathname.startsWith('/app/debts')) return 'Qarzdorlik';
+  if (pathname.startsWith('/app/inventory')) return 'Ombor';
+  if (pathname.startsWith('/app/expenses')) return 'Xarajatlar';
+  if (pathname.startsWith('/app/reports')) return 'Hisobotlar';
+  if (pathname.startsWith('/app/notifications')) return 'Bildirishnomalar';
+  if (pathname.startsWith('/app/employees')) return 'Xodimlar';
+  if (pathname.startsWith('/app/settings')) return 'Sozlamalar';
+  return 'Shop CRM';
 }
